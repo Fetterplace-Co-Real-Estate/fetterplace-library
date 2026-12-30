@@ -1,0 +1,415 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Fetterplace CMA Wizard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Belleza&family=Montserrat:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: brokerage workbench — CMA list rail on the left, one CMA open on the right as a stepped file (Intake → Comps → Grid → Value → Pricing → Report). */
+:root{
+  --bg:#F3F6F6; --surface:#FFFFFF; --ink:#1F2A2C; --muted:#5E6E72; --line:#D8E2E2;
+  --band:#1C4A4F; --bandTxt:#CFE0E0; --accent:#2B6A70; --accentSoft:#E6F0F0; --sage:#9FB59B;
+  --good:#2F7D4F; --warn:#B07A1C; --bad:#B4412F; --chip:#E9F1F0;
+  --display:"Belleza", "Optima", "Candara", Georgia, serif;
+  --body:"Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1A1C; --surface:#152427; --ink:#E3ECEC; --muted:#93A6A9; --line:#27393C;
+  --band:#0B2F33; --bandTxt:#A9C7C7; --accent:#5FB0B6; --accentSoft:#1B3438; --sage:#7F9B7B;
+  --good:#5DBB84; --warn:#E0A84A; --bad:#E4735F; --chip:#1D3337; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1A1C; --surface:#152427; --ink:#E3ECEC; --muted:#93A6A9; --line:#27393C;
+  --band:#0B2F33; --bandTxt:#A9C7C7; --accent:#5FB0B6; --accentSoft:#1B3438; --sage:#7F9B7B;
+  --good:#5DBB84; --warn:#E0A84A; --bad:#E4735F; --chip:#1D3337; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body);margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--band)}
+.top{background:var(--band);color:#fff;border-bottom:3px solid var(--sage)}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1400px;margin:0 auto}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:14px;flex-wrap:wrap}
+.brand{font-family:var(--display);letter-spacing:.12em;font-size:13px;color:var(--bandTxt)}
+.brand b{display:block;font-weight:400;font-size:24px;letter-spacing:.02em;color:#fff}
+.who{font-size:12px;color:var(--bandTxt)}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;padding-block:20px}
+@media (max-width:900px){.main{grid-template-columns:1fr}}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.rail h2,.sec h3{font:700 11px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin:0}
+.list{display:flex;flex-direction:column}
+.item{display:grid;gap:2px;padding:12px 14px;border-top:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit}
+.item:first-child{border-top:0}
+.item:hover,.item[aria-current="true"]{background:var(--accentSoft)}
+.item .a{font-weight:600}
+.item .m{font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;font:600 10px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;background:var(--chip);color:var(--accent)}
+.chip.requested{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.chip.final{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.newform{padding:14px;display:grid;gap:8px}
+label{font-size:12px;color:var(--muted);display:grid;gap:4px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0;width:100%}
+textarea{resize:vertical;min-height:38px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{font:600 13px var(--body);border:0;border-radius:7px;padding:9px 14px;background:var(--accent);color:#fff;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.empty{padding:28px;color:var(--muted)}
+.file{min-width:0;display:flex;flex-direction:column;gap:16px}
+.head{padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
+@media (max-width:640px){.head{grid-template-columns:1fr}}
+.addr{font-family:var(--display);font-size:clamp(24px,3.2vw,34px);line-height:1.1;margin:0;text-wrap:balance}
+.sub{color:var(--muted);font-size:13px;margin-top:6px}
+.val{text-align:right}
+@media (max-width:640px){.val{text-align:left}}
+.val .n{font:700 30px/1 var(--body);font-variant-numeric:tabular-nums}
+.val .r{color:var(--muted);font-size:12px;margin-top:6px;font-variant-numeric:tabular-nums}
+.grade{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;font-weight:600}
+.grade i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);padding-inline:12px}
+.tab{font:600 13px var(--body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:12px 10px;cursor:pointer;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tab small{font-weight:500;color:var(--muted);margin-left:4px}
+.body{padding:20px 22px;display:flex;flex-direction:column;gap:22px}
+.sec{display:flex;flex-direction:column;gap:12px}
+.sec h3 + p{margin:0;color:var(--muted);font-size:13px;max-width:70ch}
+.qs{display:grid;gap:10px}
+.q{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:6px 18px;padding:12px 14px;border:1px solid var(--line);border-radius:8px}
+@media (max-width:760px){.q{grid-template-columns:1fr}}
+.q.crit.open{border-color:color-mix(in srgb,var(--warn) 60%,var(--line));background:color-mix(in srgb,var(--warn) 6%,transparent)}
+.q .t{font-weight:600}
+.q .w{font-size:12px;color:var(--muted);grid-column:1}
+.q .ans{grid-column:2;grid-row:1/span 2}
+@media (max-width:760px){.q .ans{grid-column:1;grid-row:auto}}
+.badge{font:600 10px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-left:6px}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font:600 11px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--accentSoft);position:sticky;top:0}
+td:first-child,th:first-child,td.l,th.l{text-align:left}
+tr.off td{opacity:.45}
+tr.subj td{background:var(--accentSoft);font-weight:600}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.flag{color:var(--warn);font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:6px;align-content:start}
+.card .k{font-size:12px;color:var(--muted)}
+.card .v{font:700 20px var(--body);font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:13px}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+.opt{border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:6px}
+.opt.rec{border:2px solid var(--accent);background:var(--accentSoft)}
+.opt .p{font:700 26px var(--body);font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.note{font-size:12px;color:var(--muted)}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.compcard{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.compcard header{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--accentSoft);font-weight:600}
+.compcard table td{white-space:normal}
+svg text{fill:var(--muted);font:11px var(--body)}
+.method{max-width:75ch;display:grid;gap:10px}
+.method p,.method li{margin:0;font-size:14px}
+.method ol,.method ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.method h4{margin:10px 0 0;font:600 15px var(--body)}
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--band);color:#fff;padding:10px 14px;border-radius:8px;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.item,.tab{transition:background .15s,color .15s}}
+</style>
+
+<div class="top"><div class="wrap">
+  <div class="brand">FETTERPLACE &amp; CO.  ·  NWMLS<b>CMA Wizard</b></div>
+  <div class="who" id="who">Market analysis workbench</div>
+</div></div>
+
+<div class="wrap main">
+  <aside class="rail">
+    <div class="panel">
+      <form class="newform" id="newForm">
+        <h2>Request a CMA</h2>
+        <label for="nAddr">Property address<input id="nAddr" required placeholder="1234 Bethel Ave, Port Orchard"></label>
+        <label for="nType">Property type
+          <select id="nType"><option value="sfr">Single-family</option><option value="condo">Condo / townhome</option><option value="mfg">Manufactured on land</option><option value="land">Land / lot</option><option value="multi">2–4 units</option></select></label>
+        <label for="nAgent">Agent<input id="nAgent" placeholder="Your name"></label>
+        <label for="nNote">Anything Claude should know<textarea id="nNote" placeholder="Listing appointment Tuesday; seller remodeled kitchen 2024"></textarea></label>
+        <button class="btn" id="nBtn" type="submit">Add to queue</button>
+        <div class="note">Then tell Claude in chat: <span class="mono">/cma</span> — it pulls Matrix, asks you the open questions, and fills this file.</div>
+      </form>
+    </div>
+    <div class="panel">
+      <div style="padding:14px 14px 10px"><h2>CMAs</h2></div>
+      <div class="list" id="list"><div class="empty">Loading CMAs…</div></div>
+    </div>
+  </aside>
+
+  <section class="file panel" id="file"><div class="empty" id="fileEmpty">CMAs appear here once one is requested. Add an address on the left, or ask Claude in chat to start one with <span class="mono">/cma</span>.</div></section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="engine.js"></script>
+<script src="questions.js"></script>
+<script>
+(() => {
+const E = window.CMAEngine, QB = window.CMAQuestions;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const usd = n => Number.isFinite(+n) && n !== null && n !== "" ? "$" + Math.round(+n).toLocaleString() : "—";
+const k = n => Number.isFinite(+n) ? "$" + Math.round(+n / 1000).toLocaleString() + "k" : "—";
+const sgn = n => (n > 0 ? "+" : n < 0 ? "–" : "") + "$" + Math.abs(Math.round(n)).toLocaleString();
+const TYPES = {sfr:"Single-family", condo:"Condo / townhome", mfg:"Manufactured", land:"Land", multi:"2–4 units"};
+const TABS = [["intake","Intake"],["subject","Subject"],["comps","Comps"],["grid","Adjustment grid"],["value","Value"],["pricing","Pricing"],["report","Report"],["method","Method"]];
+let db = null, canWrite = true, cmas = [], sel = null, tab = "intake", analysis = null;
+try { tab = localStorage.getItem("cmaTab") || "intake"; } catch (e) {}
+
+function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>el.hidden=true,2200); }
+
+/* ---------- data ---------- */
+async function init(){
+  const timer = setTimeout(()=>{ if(!cmas.length) $("#list").innerHTML = '<div class="empty">The CMA store did not answer. Reload the page to try again.</div>'; }, 10000);
+  db = await claude.use("db");
+  const user = await claude.use("user");
+  if (user) { try { const c = await user.can("data.write"); if (c === false) canWrite = false; const me = await user.me(); if (me?.name) $("#who").textContent = me.name; } catch(e){} }
+  if (!db) { clearTimeout(timer); $("#list").innerHTML = '<div class="empty">Sign in to claude.ai to see the office CMAs.</div>'; $("#nBtn").disabled = true; return; }
+  if (!canWrite) {
+    clearTimeout(timer);
+    $("#newForm").closest(".panel").hidden = true;
+    $("#list").innerHTML = '<div class="empty">This is the office Wizard. Your CMAs are kept in your own private Wizard, "My Fetterplace CMA Wizard", which Claude sets up the first time you run <span class="mono">/cma</span>.</div>';
+    $("#file").innerHTML = '<div class="empty">Start a CMA by typing <span class="mono">/cma</span> and the address in Claude. It is saved only in your own Wizard, where no other agent can see it.</div>';
+    return;
+  }
+  db.collection("cmas").onSnapshot(snap => {
+    clearTimeout(timer);
+    cmas = snap.docs.map(d => Object.assign({ _id: d.id }, d.data())).sort((a,b) => String(b.updated||"").localeCompare(String(a.updated||"")));
+    renderList();
+    if (sel) { const n = cmas.find(c => c._id === sel._id); if (n) { sel = n; renderFile(); } }
+    else if (cmas.length) { const h = location.hash.slice(1); open(cmas.find(c=>c._id===h) || cmas[0]); }
+  }, e => { $("#list").innerHTML = `<div class="empty">Couldn't load CMAs (${esc(e.code)}).</div>`; });
+}
+
+const pending = {};
+function save(patch){
+  if (!db || !sel || !canWrite) return;
+  Object.assign(pending, patch);
+  clearTimeout(save.t);
+  save.t = setTimeout(async () => {
+    const body = Object.assign({}, pending, { updated: new Date().toISOString() });
+    for (const kk in pending) delete pending[kk];
+    try { await db.doc("cmas/" + sel._id).update(body); toast("Saved"); }
+    catch(e){ toast(e.code === "invalid_argument" ? "You can view this CMA but not change it." : "Not saved — try again."); }
+  }, 700);
+}
+
+$("#newForm").addEventListener("submit", async e => {
+  e.preventDefault(); if (!db) return;
+  const addr = $("#nAddr").value.trim(); if (!addr) return;
+  const id = addr.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60) + "-" + Date.now().toString(36).slice(-4);
+  const now = new Date().toISOString();
+  try {
+    await db.doc("cmas/" + id).set({ address: addr, propType: $("#nType").value, agent: $("#nAgent").value.trim(), requestNote: $("#nNote").value.trim(),
+      status: "requested", created: now, updated: now, subject: { propType: $("#nType").value }, answers: {}, comps: [], market: {} });
+    $("#newForm").reset(); toast("Added. Ask Claude to run /cma."); location.hash = id;
+  } catch(err){ toast("Couldn't add it (" + err.code + ")."); }
+});
+
+/* ---------- rail ---------- */
+function renderList(){
+  if (!cmas.length) { $("#list").innerHTML = '<div class="empty">No CMAs yet. Request one above.</div>'; $("#file").innerHTML = $("#fileEmpty")?.outerHTML || ""; return; }
+  $("#list").innerHTML = cmas.map(c => {
+    const v = c.result?.value;
+    return `<button class="item" data-id="${esc(c._id)}" aria-current="${sel && sel._id===c._id}">
+      <span class="a">${esc(c.address)}</span>
+      <span class="m"><span class="chip ${esc(c.status)}">${esc(c.status||"draft")}</span>${esc(TYPES[c.propType]||"")}${v?` · ${k(v)}`:""}${c.agent?` · ${esc(c.agent)}`:""}</span></button>`;
+  }).join("");
+  $("#list").querySelectorAll(".item").forEach(b => b.onclick = () => open(cmas.find(c => c._id === b.dataset.id)));
+}
+function open(c){ if(!c) return; sel = c; try{ history.replaceState(null,"","#"+c._id);}catch(e){ location.hash=c._id; } renderList(); renderFile(); }
+
+/* ---------- analysis ---------- */
+function compute(){
+  const c = sel, type = c.propType || c.subject?.propType || "sfr";
+  const open = QB.forType(type).filter(q => q.critical && (c.answers?.[q.id] == null || c.answers[q.id] === "")).map(q => q.id);
+  try { analysis = (c.comps||[]).length ? E.analyze({ subject: Object.assign({propType:type}, c.subject), comps: c.comps, market: c.market, marketSet: c.marketSet, rateOverrides: c.rateOverrides, openCritical: open }) : null; }
+  catch(e){ analysis = null; console.error(e); }
+  return open;
+}
+
+/* ---------- file ---------- */
+function renderFile(){
+  const c = sel; if (!c) return;
+  const openCrit = compute(), a = analysis;
+  const qs = QB.forType(c.propType||"sfr"), answered = qs.filter(q => c.answers?.[q.id] != null && c.answers[q.id] !== "").length;
+  const gcol = g => g==="A"?"var(--good)":g==="B"?"var(--accent)":g==="C"?"var(--warn)":"var(--bad)";
+  const counts = { intake: `${answered}/${qs.length}`, comps: (c.comps||[]).length || "" };
+  $("#file").innerHTML = `
+    <div class="head">
+      <div><h1 class="addr">${esc(c.address)}</h1>
+        <div class="sub">${esc(TYPES[c.propType]||"")} · <span class="chip ${esc(c.status)}">${esc(c.status||"draft")}</span>${c.agent?` · Agent ${esc(c.agent)}`:""}${a?` · Effective ${esc(a.effectiveDate)}`:""}</div>
+        ${c.requestNote?`<div class="sub">${esc(c.requestNote)}</div>`:""}</div>
+      <div class="val">${a ? `<div class="note">Indicated value</div><div class="n">${usd(a.value)}</div><div class="r">Range ${usd(a.low)} – ${usd(a.high)}</div>
+        <div class="grade"><i style="background:${gcol(a.confidence.grade)}">${a.confidence.grade}</i>Confidence ${a.confidence.score}/100</div>`
+        : `<div class="note">Value appears once comps are in.</div>`}</div>
+    </div>
+    <div class="tabs" role="tablist">${TABS.map(([id,l]) => `<button class="tab" role="tab" data-t="${id}" aria-selected="${tab===id}">${l}${counts[id]?`<small>${counts[id]}</small>`:""}</button>`).join("")}</div>
+    <div class="body" id="tabBody"></div>`;
+  $("#file").querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.t; try{localStorage.setItem("cmaTab",tab);}catch(e){} renderFile(); });
+  ({intake, subject, comps, grid, value, pricing, report, method})[tab]?.($("#tabBody"), openCrit);
+}
+
+/* Intake */
+function intake(el, openCrit){
+  const c = sel, qs = QB.forType(c.propType||"sfr");
+  const cats = [...new Set(qs.map(q=>q.cat))];
+  el.innerHTML = `<div class="sec"><h3>Questions for the listing agent</h3><p>Claude asks these in chat and records the answers here; you can also answer directly. ${openCrit.length?`<b>${openCrit.length} critical question${openCrit.length>1?"s":""} still open</b> — each lowers the confidence score.`:"All critical questions answered."}</p></div>` +
+    cats.map(cat => `<div class="sec"><h3>${esc(cat)}</h3><div class="qs">${qs.filter(q=>q.cat===cat).map(q => {
+      const v = c.answers?.[q.id] ?? "", isOpen = q.critical && (v === "");
+      let input;
+      if (q.type === "choice") input = `<select id="q_${q.id}" data-q="${q.id}"><option value="">—</option>${q.options.map(([ov,ol])=>`<option value="${esc(ov)}" ${String(v)===ov?"selected":""}>${esc(ol)}</option>`).join("")}</select>`;
+      else if (q.type === "number") input = `<input id="q_${q.id}" data-q="${q.id}" inputmode="decimal" value="${esc(v)}">`;
+      else input = `<textarea id="q_${q.id}" data-q="${q.id}" rows="2">${esc(v)}</textarea>`;
+      return `<div class="q ${q.critical?"crit":""} ${isOpen?"open":""}"><div class="t">${esc(q.q)}${q.critical?'<span class="badge">critical</span>':""}</div><div class="w">${esc(q.why)}</div><div class="ans">${input}</div></div>`;
+    }).join("")}</div></div>`).join("");
+  el.querySelectorAll("[data-q]").forEach(inp => inp.addEventListener(inp.tagName==="SELECT"?"change":"input", () => {
+    const q = QB.QUESTIONS.find(x => x.id === inp.dataset.q), val = inp.value;
+    sel.answers = Object.assign({}, sel.answers, {[q.id]: val});
+    const patch = { answers: {[q.id]: val} };
+    if (q.map) { const mv = (q.type==="number" || /^(condition|quality|viewGrade)$/.test(q.map)) ? (val===""?null:+val) : val; sel.subject = Object.assign({}, sel.subject, {[q.map]: mv}); patch.subject = {[q.map]: mv}; }
+    save(patch);
+    if (inp.tagName === "SELECT") renderFile();
+  }));
+}
+
+/* Subject */
+const SF = [["gla","Above-grade sf","n"],["bsmtFinSf","Basement finished sf","n"],["bsmtUnfinSf","Basement unfinished sf","n"],["beds","Bedrooms","n"],["bathsFull","Full baths","n"],["baths34","3/4 baths","n"],["bathsHalf","Half baths","n"],["yearBuilt","Year built","n"],["lotSf","Lot sf","n"],["usablePct","Usable lot %","n"],["garage","Garage spaces","n"],["shopSf","Shop sf","n"],["condition","Condition (1–6)","n"],["quality","Quality (1–6)","n"],["viewGrade","View grade (0–4)","n"],["frontFt","Waterfront feet","n"],["bank","Bank (no/low/medium/high)","t"],["sewer","Sewer / septic / septic-alt","t"],["water","Water: public / individual / shared","t"],["adu","ADU: none / attached / detached","t"],["road","Road: quiet / moderate / busy / arterial / highway","t"],["hoaMonthly","HOA $/month","n"],["style","Style","t"],["mls","Prior MLS #","t"],["parcel","Parcel #","t"],["area","NWMLS area","t"]];
+function subject(el){
+  const s = sel.subject || {};
+  el.innerHTML = `<div class="sec"><h3>Subject property</h3><p>What the models compare against. Claude fills this from Matrix and the county record, then corrects it with your answers. Every field here moves the value, so check the bold ones.</p>
+   <div class="fields">${SF.map(([f,l,t]) => `<label for="s_${f}">${["gla","condition","quality","viewGrade","lotSf"].includes(f)?`<b>${l}</b>`:l}<input id="s_${f}" data-f="${f}" data-t="${t}" value="${esc(s[f] ?? "")}" ${t==="n"?'inputmode="decimal"':""}></label>`).join("")}
+   <label for="s_wf">Waterfront<select id="s_wf" data-f="waterfront" data-t="b"><option value="">No</option><option value="1" ${s.waterfront?"selected":""}>Yes</option></select></label>
+   <label for="s_pool">Pool<select id="s_pool" data-f="pool" data-t="b"><option value="">No</option><option value="1" ${s.pool?"selected":""}>Yes</option></select></label></div>
+   ${s.sources?`<p class="note">Sources: ${esc(s.sources)}</p>`:""}</div>`;
+  el.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => {
+    const f = inp.dataset.f, t = inp.dataset.t; let v = inp.value;
+    v = t==="n" ? (v===""?null:+v) : t==="b" ? !!v : v;
+    sel.subject = Object.assign({}, sel.subject, {[f]: v}); save({ subject: {[f]: v} }); renderFile();
+  }));
+}
+
+/* Comps */
+function comps(el){
+  const list = sel.comps || [];
+  if (!list.length) { el.innerHTML = `<div class="sec"><h3>Comparables</h3><p>No comps yet. Claude searches Matrix (sold in the last 12 months, pendings and actives) around the subject, scores every candidate for similarity, and keeps the best 4–8 closed sales plus the current competition.</p></div>`; return; }
+  const rows = analysis?.rows || [];
+  const S = sel.subject || {};
+  el.innerHTML = `<div class="sec"><h3>Comparables</h3><p>Untick a comp to drop it from the value. Similarity is 0–100 across location, time, size, age, lot, rooms and character. Weight is how much each closed sale counts in the value.</p>
+   <div class="tblwrap"><table><thead><tr><th>Use</th><th class="l">Address</th><th class="l">Status</th><th>Mi</th><th>Closed</th><th>Price</th><th>Conc.</th><th>Sf</th><th>Bd/Ba</th><th>Built</th><th>Lot</th><th>C/Q</th><th>View</th><th>Sim.</th><th>Adjusted</th><th>Gross</th><th>Weight</th></tr></thead><tbody>
+   <tr class="subj"><td></td><td class="l">Subject</td><td class="l"></td><td></td><td></td><td></td><td></td><td>${(+S.gla||0).toLocaleString()}</td><td>${S.beds??""}/${(+S.bathsFull||0)+(+S.baths34||0)}.${S.bathsHalf?5:0}</td><td>${S.yearBuilt??""}</td><td>${(+S.lotSf||0).toLocaleString()}</td><td>C${S.condition??"?"}/Q${S.quality??"?"}</td><td>${S.viewGrade??0}</td><td></td><td></td><td></td><td></td></tr>
+   ${list.map((cp,i) => { const r = rows.find(x => x.mls === cp.mls && x.address === cp.address); const on = cp.include !== false;
+     return `<tr class="${on?"":"off"}"><td><input type="checkbox" data-i="${i}" ${on?"checked":""} aria-label="Use ${esc(cp.address)}" style="width:auto"></td>
+     <td class="l">${esc(cp.address)}<div class="note">MLS ${esc(cp.mls)}${r?.flags?.length?` · <span class="flag">${esc(r.flags.join("; "))}</span>`:""}</div></td>
+     <td class="l"><span class="chip">${esc(cp.status)}</span></td><td>${cp.distanceMi??""}</td><td>${esc(cp.closeDate||"")}</td>
+     <td>${usd(cp.status==="sold"?cp.price:cp.listPrice)}</td><td>${cp.concessions?usd(cp.concessions):""}</td><td>${(+cp.gla||0).toLocaleString()}</td>
+     <td>${cp.beds??""}/${(+cp.bathsFull||0)+(+cp.baths34||0)}.${cp.bathsHalf?5:0}</td><td>${cp.yearBuilt??""}</td><td>${(+cp.lotSf||0).toLocaleString()}</td>
+     <td>C${cp.condition??"?"}/Q${cp.quality??"?"}</td><td>${cp.viewGrade??0}</td><td>${r?r.similarity:""}</td><td><b>${r?usd(r.adjusted):""}</b></td><td>${r?r.grossPct+"%":""}</td><td>${r&&r.status!=="active"?Math.round(r.weight*100)+"%":r?"ceiling":""}</td></tr>`; }).join("")}
+   </tbody></table></div>${sel.compNotes?`<p class="note">${esc(sel.compNotes)}</p>`:""}</div>`;
+  el.querySelectorAll("input[type=checkbox]").forEach(cb => cb.onchange = () => {
+    const arr = (sel.comps||[]).map((x,i) => i === +cb.dataset.i ? Object.assign({}, x, {include: cb.checked}) : x);
+    sel.comps = arr; save({ comps: arr }); renderFile();
+  });
+}
+
+/* Grid */
+function grid(el){
+  if (!analysis) { el.innerHTML = '<div class="empty">The adjustment grid appears once comps are in.</div>'; return; }
+  el.innerHTML = `<div class="sec"><h3>Adjustment grid</h3><p>Applied in appraisal order: concessions, market conditions, location and site, then the house. A positive line means the subject is better than the comp. Rates and their sources are on the Value tab.</p></div>` +
+    analysis.rows.map(r => `<div class="compcard"><header><span>${esc(r.address)} <span class="chip">${esc(r.status)}</span></span><span>${usd(r.basis)} → <b>${usd(r.adjusted)}</b></span></header>
+      <div class="tblwrap" style="border:0;border-radius:0"><table><tbody>
+      <tr><td class="l">${esc(r.basisNote)}</td><td></td><td>${usd(r.basis)}</td></tr>
+      ${r.lines.map(l => `<tr><td class="l">${esc(l.label)}</td><td class="l note">${esc(l.why)}</td><td class="${l.amt>0?"pos":"neg"}">${sgn(l.amt)}</td></tr>`).join("") || '<tr><td class="l note" colspan="3">No adjustments needed.</td></tr>'}
+      <tr><td class="l"><b>Net ${r.netPct}% · Gross ${r.grossPct}%</b>${r.flags.length?` <span class="flag">${esc(r.flags.join("; "))}</span>`:""}</td><td></td><td><b>${usd(r.adjusted)}</b></td></tr>
+      </tbody></table></div></div>`).join("");
+}
+
+/* Value */
+function value(el){
+  const a = analysis;
+  if (!a) { el.innerHTML = '<div class="empty">The value analysis appears once comps are in.</div>'; return; }
+  const pts = a.rows.filter(r => r.adjusted);
+  const lo = Math.min(a.low, ...pts.map(p=>p.adjusted)) * 0.98, hi = Math.max(a.high, ...pts.map(p=>p.adjusted)) * 1.02;
+  const W = 760, H = 64 + pts.length * 26, L = 170, R = 30, x = v => L + (v - lo) / (hi - lo) * (W - L - R);
+  const ticks = []; const step = (hi-lo) > 300000 ? 50000 : (hi-lo) > 120000 ? 25000 : 10000; for (let t = Math.ceil(lo/step)*step; t <= hi; t += step) ticks.push(t);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Adjusted comparable values and the value range">
+    <rect x="${x(a.low)}" y="16" width="${x(a.high)-x(a.low)}" height="${H-40}" fill="var(--accentSoft)"/>
+    ${ticks.map(t=>`<line x1="${x(t)}" x2="${x(t)}" y1="16" y2="${H-24}" stroke="var(--line)"/><text x="${x(t)}" y="${H-8}" text-anchor="middle">${k(t)}</text>`).join("")}
+    <line x1="${x(a.value)}" x2="${x(a.value)}" y1="10" y2="${H-24}" stroke="var(--accent)" stroke-width="2"/>
+    <text x="${x(a.value)}" y="10" text-anchor="middle" style="fill:var(--accent);font-weight:600">${usd(a.value)}</text>
+    ${pts.map((p,i)=>{ const y = 36 + i*26, rr = p.status==="active" ? 5 : 4 + 10*Math.sqrt(p.weight||0);
+      return `<text x="${L-10}" y="${y+4}" text-anchor="end">${esc(p.address.slice(0,24))}</text>
+      <line x1="${x(p.basis)}" x2="${x(p.adjusted)}" y1="${y}" y2="${y}" stroke="var(--muted)" stroke-dasharray="3 3"/>
+      <circle cx="${x(p.basis)}" cy="${y}" r="3" fill="var(--muted)"/>
+      <circle cx="${x(p.adjusted)}" cy="${y}" r="${rr}" fill="${p.status==="active"?"none":"var(--accent)"}" stroke="var(--accent)" stroke-width="1.5" fill-opacity=".85"/>`; }).join("")}
+  </svg>`;
+  const rates = a.rates, ov = sel.rateOverrides || {};
+  el.innerHTML = `<div class="sec"><h3>Reconciliation</h3><p>Grey dot is the comp's price; teal is after adjustment. Bigger dots carry more weight. Open circles are active listings, used as a ceiling check, not for value. The shaded band is the value range.</p>
+    <div class="tblwrap" style="padding:8px">${svg}</div></div>
+    <div class="grid2">
+      <div class="card"><span class="k">Indicated value</span><span class="v">${usd(a.value)}</span><span class="note">Weighted by gross adjustment, recency, distance and status. Weighted spread ±${usd(a.weightedSd)}.</span></div>
+      <div class="card"><span class="k">Confidence</span><span class="v">${a.confidence.grade} · ${a.confidence.score}/100</span>${a.confidence.penalties.length?`<div class="kv">${a.confidence.penalties.map(p=>`<span>${esc(p.why)}</span><span>–${p.points}</span>`).join("")}</div>`:'<span class="note">No penalties.</span>'}</div>
+      <div class="card"><span class="k">Active competition</span>${a.activeCeiling?`<span class="v">${a.activeCeiling.count} listed</span><span class="note">Median active, adjusted to the subject and projected at the sale-to-list ratio: ${usd(a.activeCeiling.medianAdjusted)}. Lowest: ${usd(a.activeCeiling.lowestAdjusted)}.</span>`:'<span class="note">No actives in the set. Buyers will compare against whatever is listed the week this goes live.</span>'}</div>
+      <div class="card"><span class="k">Market inputs</span><div class="kv"><span>Trend per month</span><span>${a.market.monthlyTrendPct}%</span><span>Sale-to-list</span><span>${a.market.saleToList}</span><span>Months of inventory</span><span>${a.market.monthsInventory}</span><span>Median days on market</span><span>${a.market.medianDom}</span><span>Market median $/sf</span><span>${usd(a.market.medianPpsf)}</span>${a.market.regression?`<span>Regression R² (n)</span><span>${a.market.regression.r2} (${a.market.regression.n})</span>`:""}</div>${sel.market?.source?`<span class="note">${esc(sel.market.source)}</span>`:""}</div>
+    </div>
+    ${a.glaSensitivity?`<div class="sec"><h3>Living-area rate check</h3><p>The GLA rate that makes the closed sales agree most closely is ${usd(a.glaSensitivity.bestRate)}/sf (spread ${a.glaSensitivity.bestCovPct}%). The model is using ${usd(rates.gla.v)}/sf. A large gap means another adjustment is off or the size rate needs a look.</p></div>`:""}
+    <div class="sec"><h3>Adjustment rates</h3><p>Where each rate comes from. Type a number to override it for this CMA; clear the box to go back to the model.</p>
+    <div class="tblwrap"><table><thead><tr><th class="l">Rate</th><th>Model</th><th class="l">Unit</th><th>Override</th><th class="l">Source</th></tr></thead><tbody>
+    ${Object.entries(rates).map(([key,r]) => `<tr><td class="l">${esc(key)}</td><td>${r.v.toLocaleString()}</td><td class="l">${esc(r.unit)}</td><td><input id="r_${key}" data-r="${key}" value="${esc(ov[key]??"")}" style="width:90px;text-align:right" inputmode="decimal"></td><td class="l note">${esc(r.src)}</td></tr>`).join("")}
+    </tbody></table></div>${a.market.notes.length?`<p class="note">${esc(a.market.notes.join(" "))}</p>`:""}</div>`;
+  el.querySelectorAll("[data-r]").forEach(inp => inp.addEventListener("change", () => {
+    const v = inp.value.trim(); const o = Object.assign({}, sel.rateOverrides);
+    if (v === "") delete o[inp.dataset.r]; else o[inp.dataset.r] = +v;
+    sel.rateOverrides = o; save({ rateOverrides: {[inp.dataset.r]: v === "" ? null : +v} }); renderFile();
+  }));
+}
+
+/* Pricing */
+function pricing(el){
+  const a = analysis;
+  if (!a) { el.innerHTML = '<div class="empty">Pricing appears once the value is set.</div>'; return; }
+  const p = a.pricing;
+  el.innerHTML = `<div class="sec"><h3>Pricing strategy</h3><p>${p.monthsInventory} months of inventory reads as a ${esc(p.regime)} market. ${p.competingActivesAtOrBelow} active listing${p.competingActivesAtOrBelow===1?"":"s"} adjust to at or below the indicated value. Suggested list prices snap to a portal search band when a price sits just over one.</p></div>
+   <div class="grid2">${p.options.map(o => `<div class="opt ${o.key===p.recommended?"rec":""}">${o.key===p.recommended?'<span class="chip">Recommended</span>':""}<span class="k" style="font-weight:600">${esc(o.label)}</span><span class="p">${usd(o.suggestedList)}</span><span class="note">Model price ${usd(o.price)} · search band ${k(o.searchBand.below)}–${k(o.searchBand.above)}</span><span>${esc(o.why)}</span><span class="note">Expected time on market: ${esc(o.dom)}</span></div>`).join("")}</div>
+   ${sel.pricingNote?`<div class="sec"><h3>Agent strategy notes</h3><p>${esc(sel.pricingNote)}</p></div>`:""}`;
+}
+
+/* Report */
+function report(el){
+  const r = sel.report;
+  el.innerHTML = `<div class="sec"><h3>Seller report</h3>${r?.blob?`<p>Branded seller PDF prepared ${esc(r.generated||"")}.</p><p><a class="btn" href="${esc(r.blob)}" target="_blank" rel="noopener">Open the seller report (PDF)</a></p>${(r.history||[]).length?`<p class="note">Earlier versions: ${r.history.map((h,i)=>`<a href="${esc(h.blob)}" target="_blank" rel="noopener">${esc(h.generated)}</a>`).join(" · ")}</p>`:""}`
+    :`<p>No report yet. When you're happy with the value and pricing, ask Claude to "finalize the CMA" and it builds the Fetterplace & Co. seller PDF here.</p>`}
+    <p class="note">The seller report shows the value range, the comps with their key adjustments, the market snapshot and the three pricing options. Seller motivation, timeline and anything sensitive stay out of it.</p></div>
+    ${sel.log?.length?`<div class="sec"><h3>Run log</h3><div class="kv">${sel.log.slice(-12).map(l=>`<span>${esc(l.what)}</span><span class="note">${esc((l.at||"").slice(0,16).replace("T"," "))}</span>`).join("")}</div></div>`:""}`;
+}
+
+/* Method */
+function method(el){
+  el.innerHTML = `<div class="method">
+  <h3 style="font:700 11px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)">How this CMA is built</h3>
+  <p>The model follows the sales comparison approach appraisers use for Fannie Mae work, with the statistics made explicit so every number can be traced.</p>
+  <h4>1 · Data</h4><ul><li>Closed sales from NWMLS Matrix within the subject's competitive market, normally the last 12 months; pendings and actives for current competition.</li><li>A wider market set (same area and type) feeds the regression and trend models.</li><li>Realist / county assessor records to verify size, lot, year and sale history; Kitsap Public Health for septic records where relevant.</li></ul>
+  <h4>2 · Comp selection</h4><p>Every candidate gets a 0–100 similarity score (location 30, size 20, time 15, age 8, lot 8, rooms 6, character 13). Waterfront compares only with waterfront. Distance is relaxed for rural property.</p>
+  <h4>3 · Adjustment rates</h4><ul><li>Hedonic regression on the market set (price on living area, baths, garage, log lot, age, months) when there are at least 8 sales per variable and R² is above 0.4. Results outside sane bands are rejected.</li><li>GLA sensitivity: the living-area rate that makes the closed sales agree most closely, a standard appraiser check.</li><li>Living area is adjusted at a contributory rate, never the average price per square foot, which already includes land and everything else.</li><li>View, bank height, road exposure, septic, wells, ADUs and HOA dues use published research as starting points, replaced by local paired sales when they exist.</li></ul>
+  <h4>4 · Adjusting</h4><p>Concessions come off first (negative only). Market conditions run from each comp's contract date, not its closing date. Then location and site, then the house. Lot value follows a diminishing curve. HOA dues convert to the loan amount the same monthly payment would carry.</p>
+  <h4>5 · Reconciliation</h4><p>No straight averages. Each closed sale's weight falls with the square of its gross adjustment, with recency and distance; pendings are capped at a quarter of the weight; actives are a ceiling check only. Comps with net over 15% or gross over 25% are flagged.</p>
+  <h4>6 · Confidence</h4><p>Starts at 100 and loses points for fewer than three closed sales, heavy adjustments, a wide spread of adjusted values, stale or distant comps, no active check, and unanswered critical intake questions. The grade sets the width of the value range.</p>
+  <h4>7 · Pricing</h4><p>Months of inventory sets the strategy. Listings that sell in their first weeks close nearest list price; overpriced listings sit longer and need cuts. Prices that sit just above a portal search band snap to it.</p>
+  <h4>Sources</h4><ul class="note">
+   <li><a href="https://selling-guide.fanniemae.com/sel/b4-1.3-09/adjustments-comparable-sales" target="_blank" rel="noopener">Fannie Mae Selling Guide B4-1.3-09, Adjustments to Comparable Sales</a> and <a href="https://selling-guide.fanniemae.com/sel/b4-1.3-08/comparable-sales" target="_blank" rel="noopener">B4-1.3-08, Comparable Sales</a></li>
+   <li>UAD 3.6 / redesigned URAR condition and quality scales (C1–C6, Q1–Q6), mandatory Nov 2, 2026</li>
+   <li><a href="https://ideas.repec.org/a/kap/jrefec/v16y1998i1p55-73.html" target="_blank" rel="noopener">Benson et al., Pricing Residential Amenities: The Value of a View</a></li>
+   <li>Highway and traffic-noise hedonic studies (about 4% average discount adjacent to highways; 4.6–9.2% for high-traffic streets)</li>
+   <li><a href="https://www.zillow.com/research/overpricing-impacts-time-market-12476" target="_blank" rel="noopener">Zillow Research, The Price of Overpricing</a></li>
+   <li><a href="https://www.nwmls.com/real-estate-news/monthly-market-snapshot/" target="_blank" rel="noopener">NWMLS Monthly Market Snapshot</a>; Redfin seller-concession reports (2026)</li>
+   <li><a href="https://kitsappublichealth.org/environment/selling_property_details.php" target="_blank" rel="noopener">Kitsap Public Health: selling a property with septic</a>; RCW 65.20 (manufactured home title elimination); RCW 64.06 (Form 17)</li></ul>
+  <p class="note">A CMA is a broker's price opinion, not an appraisal.</p></div>`;
+}
+
+init();
+})();
+</script>
+
+</body></html>

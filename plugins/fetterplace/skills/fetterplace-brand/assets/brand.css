@@ -1,0 +1,30 @@
+/* Fetterplace & Co. brand tokens for HTML pages and artifacts.
+   Fonts: Google Fonts stand-ins (Cormorant Garamond for Freight Big, Montserrat for Mont, Belleza).
+   <link href="https://fonts.googleapis.com/css2?family=Belleza&family=Cormorant+Garamond:wght@300;400&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet"> */
+:root{
+  --fp-teal:#094856;   /* header bands, covers, headings, links */
+  --fp-ink:#3A4334;    /* body text (olive charcoal) */
+  --fp-sage:#9D9C80;   /* rules, accent band */
+  --fp-taupe:#B29C89;  /* secondary accent */
+  --fp-stone:#D4CAC0;  /* text on teal, panels */
+  --fp-slate:#99ABAE;  /* muted accent */
+  --fp-paper:#FDFBF8;  /* page background */
+  --fp-muted:#6E7468; --fp-panel:#F2EDE7; --fp-line:#E4DDD5; --fp-shade:#E7ECEC;
+  --fp-pos:#4E6A3B; --fp-neg:#9B5B45;
+  --fp-head:"Cormorant Garamond",Georgia,serif;
+  --fp-label:Belleza,"Montserrat",sans-serif;
+  --fp-body:Montserrat,system-ui,sans-serif;
+}
+body{margin:0;background:var(--fp-paper);color:var(--fp-ink);font:15px/1.6 var(--fp-body)}
+h1,h2,.fp-head{font-family:var(--fp-head);font-weight:300;color:var(--fp-teal);line-height:1.1}
+h3,.fp-label{font-family:var(--fp-label);font-weight:400;text-transform:uppercase;letter-spacing:.15em;color:var(--fp-teal);font-size:13px}
+a{color:var(--fp-teal)}
+.fp-band{background:var(--fp-teal);color:var(--fp-stone);padding:28px 42px;border-bottom:3px solid var(--fp-sage)}
+.fp-band h1{color:#fff;margin:14px 0 6px}
+.fp-band img.fp-logo{height:34px;width:auto;display:block}
+.fp-section{border-bottom:1px solid var(--fp-sage);padding-bottom:6px;margin:28px 0 14px}
+.fp-panel{background:var(--fp-panel);border-radius:8px;padding:16px 18px}
+.fp-footer{color:var(--fp-muted);font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 42px}
+.fp-footer img{height:30px;width:auto}
+table{border-collapse:collapse}th{font:12px var(--fp-label);letter-spacing:.12em;text-transform:uppercase;color:var(--fp-muted);text-align:left}
+td,th{padding:8px;border-bottom:1px solid var(--fp-line)}

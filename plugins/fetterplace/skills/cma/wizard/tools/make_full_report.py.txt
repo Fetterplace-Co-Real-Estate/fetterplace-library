@@ -1,0 +1,460 @@
+"""Fetterplace & Co. full CMA report: every section of the Matrix CMA Wizard report, rebuilt in
+Fetterplace branding (no NWMLS/Matrix logos or page furniture), combined so nothing is dropped,
+and kept under 10 MB.
+
+Usage: python3 make_full_report.py cma.json analysis.json photos_dir out.pdf
+photos_dir holds subject.jpg, <mls>.jpg for each comp, and map.jpg (optional).
+cma.json may carry mapPins {"subject": [x, y], "<mls>": [x, y]} in map.jpg pixels.
+"""
+import json, os, sys, datetime, statistics as st
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_cma_report as R
+from make_cma_report import (T, para, section, header, footer, usd, kk, team, facts_line, cover,
+                             page1, page2, page3, BAND, INK, ACC, MUTED, BANDTXT, SHADE, LINE, SAGE,
+                             GREEN, RED, PANEL, GRAY, PW, PH, M, CW, OFFICE, TAUPE, STONE, logo)
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.colors import white, HexColor
+from reportlab.lib.utils import ImageReader
+
+MAX_BYTES = 10 * 1024 * 1024
+SRC = ("Sources: Northwest MLS listing data and county records via Realist, deemed reliable but not guaranteed. "
+       "Prepared by Fetterplace & Co. Real Estate. A comparative market analysis is a broker's opinion of price, not an appraisal.")
+
+
+def photo(c, path, x, y, w, h, radius=6):
+    """Draw a photo cropped to fill w x h (y = bottom)."""
+    if not path or not os.path.exists(path):
+        c.setFillColor(SHADE); c.roundRect(x, y, w, h, radius, stroke=0, fill=1)
+        T(c, x + w / 2, y + h / 2, "Photo not available", "Mont-Regular", 7, MUTED, "c"); return
+    img = ImageReader(path); iw, ih = img.getSize()
+    s = max(w / iw, h / ih); dw, dh = iw * s, ih * s
+    c.saveState(); p = c.beginPath(); p.roundRect(x, y, w, h, radius); c.clipPath(p, stroke=0)
+    c.drawImage(img, x - (dw - w) / 2, y - (dh - h) / 2, dw, dh); c.restoreState()
+
+
+def baths_txt(p):
+    f, q, h = p.get("bathsFull") or 0, p.get("baths34") or 0, p.get("bathsHalf") or 0
+    parts = [f"{f} full"] + ([f"{q} three-quarter"] if q else []) + ([f"{h} half"] if h else [])
+    return ", ".join(parts)
+
+
+def bath_num(p): return (p.get("bathsFull") or 0) + (p.get("baths34") or 0) + 0.5 * (p.get("bathsHalf") or 0)
+
+
+VIEW = ["None", "Territorial / limited", "Partial water or mountain", "Water / Olympics", "Panoramic water"]
+COND = {1: "C1 New", 2: "C2 Like new / renovated", 3: "C3 Well maintained, updated", 4: "C4 Maintained, dated finishes", 5: "C5 Needs repairs", 6: "C6 Major repairs"}
+SEWER = {"sewer": "Public sewer", "septic": "Septic", "septic-alt": "Septic (alternative)"}
+
+
+def kv(c, x, y, w, rows, size=7.4, step=15):
+    for lab, val in rows:
+        T(c, x, y, lab, "Mont-Regular", size, MUTED); T(c, x + w, y, str(val), "Mont-SemiBold", size, INK, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(x, y - 5, x + w, y - 5); y -= step
+    return y
+
+
+# ---------------- page builders (each draws one page) ----------------
+
+def p_cover(c, cma, a, ph):
+    cover(c, cma, a)
+    photo(c, os.path.join(ph, "subject.jpg"), PW - M - 230, PH - 250, 230, 150)
+
+
+def p_about(c, cma, a, ph):
+    y = header(c, cma, "ABOUT THIS ANALYSIS", 0, 0, big=False)
+    y = section(c, M, y, CW, "What a comparative market analysis is")
+    y = para(c, "A comparative market analysis (CMA) estimates what your home is likely to sell for today by studying homes like it that "
+             "recently sold nearby, the homes under contract now, and the homes buyers can tour this week. It is the same sales-comparison "
+             "reasoning appraisers use, applied by a broker who knows the neighborhood and has walked through your home.", M, y + 6, CW, 8.4, 12.5) - 14
+    y = section(c, M, y, CW, "How we built yours")
+    steps = [("Gather", "We pulled every comparable sale, pending and active listing from the Northwest MLS within the relevant area and time frame, and checked county records for size, lot and year built."),
+             ("Select", "Each candidate was scored for similarity: location, size, age, lot, rooms, view and features. The closest matches became the comparables."),
+             ("Adjust", "No two homes are identical, so each comparable's price was adjusted for the differences buyers pay for, in a fixed order: sale terms, market timing, location and site, then the house itself."),
+             ("Weigh", "Sales that needed the fewest adjustments, sold most recently and sit closest count the most. Pending sales count less because their final price isn't known. Active listings show the competition and don't set the value."),
+             ("Price", "The value range and current market speed set the three pricing options at the end of this report.")]
+    for i, (h, t) in enumerate(steps, 1):
+        c.setFillColor(ACC); c.circle(M + 8, y - 4, 8, stroke=0, fill=1)
+        T(c, M + 8, y - 7, str(i), "Mont-Bold", 8, white, "c")
+        T(c, M + 24, y - 6, h, "Mont-SemiBold", 9, INK)
+        y = para(c, t, M + 90, y, CW - 90, 8, 11.5) - 12
+    y -= 6
+    y = section(c, M, y, CW, "Reading the numbers")
+    rows = [("Sold", "Closed sales. These carry the value."), ("Pending", "Under contract; final price unknown, so it counts less."),
+            ("Active", "For sale now. A ceiling check: what buyers can buy instead."),
+            ("Adjusted price", "What that comparable suggests your home is worth after accounting for the differences."),
+            ("Value range", "Where your home's market value most likely falls; it narrows when the evidence is strong.")]
+    kv(c, M, y, CW, rows, 7.8, 17)
+    footer(c, SRC)
+
+
+def p_subject(c, cma, a, ph):
+    s = cma["subject"]
+    y = header(c, cma, "YOUR HOME", 0, 0, big=False)
+    photo(c, os.path.join(ph, "subject.jpg"), M, y - 250, CW * 0.58, 250)
+    xr = M + CW * 0.58 + 18; wr = CW - CW * 0.58 - 18
+    yr = section(c, xr, y, wr, "Property facts")
+    rows = [("Living area, above grade", f"{s.get('gla', 0):,} sf"), ("Finished basement", f"{s.get('bsmtFinSf', 0):,} sf"),
+            ("Total finished", f"{(s.get('gla') or 0) + (s.get('bsmtFinSf') or 0):,} sf"), ("Bedrooms", s.get("beds", "")),
+            ("Bathrooms", baths_txt(s)), ("Year built", s.get("yearBuilt", "")), ("Lot", f"{s.get('lotSf', 0):,} sf ({(s.get('lotSf') or 0) / 43560:.2f} ac)"),
+            ("Garage", f"{s.get('garage', 0)} spaces"), ("Style", (s.get("style") or "").split(" - ")[-1]),
+            ("Sewer / water", f"{SEWER.get(s.get('sewer', 'sewer'), '')} / {'Public' if s.get('water', 'public') == 'public' else 'Well'}"),
+            ("View", VIEW[int(s.get("viewGrade") or 0)]), ("Condition", COND.get(int(s.get("condition") or 3), ""))]
+    if s.get("parcel"): rows.append(("Parcel", s["parcel"]))
+    kv(c, xr, yr, wr, rows, 7.2, 14.5)
+    y -= 276
+    y = section(c, M, y, CW, "About the home")
+    y = para(c, cma.get("subjectDescription", ""), M, y + 6, CW, 8.4, 12.5) - 14
+    if cma.get("assumptions") or cma.get("answers"):
+        y = section(c, M, y, CW, "What we confirmed with you")
+        A = cma.get("answers", {})
+        items = [A.get(k) for k in ("deferred", "roof", "unpermitted", "verify_rooms") if A.get(k)]
+        for t in items[:4]:
+            c.setFillColor(ACC); c.circle(M + 3, y - 4, 2.2, stroke=0, fill=1)
+            y = para(c, t, M + 12, y, CW - 12, 8, 11.5) - 6
+    footer(c, SRC)
+
+
+def p_summary(c, cma, a, ph):
+    y = header(c, cma, "COMPARABLE SUMMARY", 0, 0, big=False)
+    comps = [cp for cp in cma["comps"] if cp.get("include", True)]
+    rows = {r["mls"]: r for r in a["rows"]}
+    for status, title in (("sold", "Sold"), ("pending", "Pending"), ("active", "Active")):
+        grp = [cp for cp in comps if cp["status"] == status]
+        if not grp: continue
+        y = section(c, M, y, CW, f"{title} ({len(grp)})")
+        cols = [("Address", M, "l"), ("Mi", M + 175, "r"), ("Date", M + 215, "r"), ("List", M + 265, "r"), ("Sold/Ask", M + 315, "r"),
+                ("Total sf", M + 357, "r"), ("$/sf", M + 390, "r"), ("Bd", M + 410, "r"), ("Ba", M + 432, "r"), ("Built", M + 462, "r"), ("DOM", M + 487, "r"), ("Adjusted", M + CW, "r")]
+        for lab, x, an in cols: T(c, x, y, lab.upper(), "Mont-Bold", 5.8, BAND, an)
+        y -= 6; c.setStrokeColor(SAGE); c.line(M, y, M + CW, y); y -= 11
+        for cp in grp:
+            r = rows.get(cp["mls"], {}); pr = cp.get("price") or cp.get("listPrice"); tot = (cp.get("gla") or 0) + (cp.get("bsmtFinSf") or 0)
+            d = cp.get("closeDate") or ""
+            vals = [(cp["address"][:30], M, "l", "Mont-Medium"), (f"{cp.get('distanceMi', 0):.1f}", M + 175, "r", None),
+                    (f"{d[5:7]}/{d[2:4]}" if d else "", M + 215, "r", None), (kk(cp.get("listPrice") or pr), M + 265, "r", None), (kk(pr), M + 315, "r", None),
+                    (f"{tot:,}", M + 357, "r", None), (f"${pr / tot:,.0f}" if tot else "", M + 390, "r", None), (str(cp.get("beds", "")), M + 410, "r", None),
+                    (f"{bath_num(cp):g}", M + 432, "r", None), (str(cp.get("yearBuilt", "")), M + 462, "r", None), (str(cp.get("dom", "")), M + 487, "r", None),
+                    (usd(r.get("adjusted")), M + CW, "r", "Mont-Bold")]
+            for v, x, an, f in vals: T(c, x, y, v, f or "Mont-Regular", 6.8, BAND if f == "Mont-Bold" else INK, an)
+            c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(M, y - 5, M + CW, y - 5); y -= 15
+        y -= 10
+    # minimums and maximums
+    y = section(c, M, y, CW, "Minimums and maximums")
+    sold = [cp for cp in comps if cp["status"] in ("sold", "pending")]
+    def stats(vals):
+        vals = [v for v in vals if v]
+        return (min(vals), st.median(vals), sum(vals) / len(vals), max(vals)) if vals else (0, 0, 0, 0)
+    adj = [rows[cp["mls"]]["adjusted"] for cp in sold if cp["mls"] in rows]
+    lines = [("Price", stats([cp.get("price") or cp.get("listPrice") for cp in sold]), usd), ("Adjusted price", stats(adj), usd),
+             ("Total finished sf", stats([(cp.get("gla") or 0) + (cp.get("bsmtFinSf") or 0) for cp in sold]), lambda v: f"{v:,.0f}"),
+             ("Price per total sf", stats([(cp.get("price") or cp.get("listPrice")) / ((cp.get("gla") or 0) + (cp.get("bsmtFinSf") or 0)) for cp in sold]), lambda v: f"${v:,.0f}"),
+             ("Lot sf", stats([cp.get("lotSf") for cp in sold]), lambda v: f"{v:,.0f}"), ("Year built", stats([cp.get("yearBuilt") for cp in sold]), lambda v: f"{v:.0f}"),
+             ("Days on market", stats([cp.get("dom") for cp in sold]), lambda v: f"{v:.0f}")]
+    for i, h in enumerate(["", "LOW", "MEDIAN", "AVERAGE", "HIGH"]):
+        T(c, M + 150 + (i - 1) * 95 if i else M, y, h, "Mont-Bold", 6.2, BAND, "r" if i else "l")
+    y -= 14
+    for lab, (lo, me, av, hi), f in lines:
+        T(c, M, y, lab, "Mont-Regular", 7.4, MUTED)
+        for i, v in enumerate((lo, me, av, hi)): T(c, M + 150 + i * 95, y, f(v), "Mont-SemiBold", 7.4, INK, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(M, y - 5, M + CW, y - 5); y -= 15
+    T(c, M, y - 4, "Sold and pending comparables. Pending prices are list prices.", "Mont-Regular", 6.4, MUTED)
+    footer(c, SRC)
+
+
+def comp_block(c, cp, r, ph, x, ytop, w, h, idx):
+    pw = w * 0.42
+    photo(c, os.path.join(ph, f"{cp['mls']}.jpg"), x, ytop - h, pw, h)
+    c.setFillColor(BAND); c.circle(x + 14, ytop - 14, 10, stroke=0, fill=1); T(c, x + 14, ytop - 17.5, str(idx), "Mont-Bold", 9, white, "c")
+    xr = x + pw + 16; wr = w - pw - 16
+    T(c, xr, ytop - 11, cp["address"], "Head", 17, BAND)
+    st_ = {"sold": "Sold", "pending": "Pending", "active": "Active"}[cp["status"]]
+    pr = cp.get("price") if cp["status"] == "sold" else cp.get("listPrice")
+    sub = f"{st_} {usd(pr)}" + (f"  ·  {cp['closeDate']}" if cp.get("closeDate") else "") + f"  ·  {cp.get('distanceMi', 0):.1f} mi away"
+    T(c, xr, ytop - 26, sub, "Mont-SemiBold", 8, INK)
+    tot = (cp.get("gla") or 0) + (cp.get("bsmtFinSf") or 0)
+    rows = [("Above grade / basement", f"{cp.get('gla', 0):,} / {cp.get('bsmtFinSf', 0):,} sf"), ("Beds / baths", f"{cp.get('beds', '')} / {bath_num(cp):g}"),
+            ("Year built", cp.get("yearBuilt", "")), ("Lot", f"{cp.get('lotSf', 0):,} sf"), ("Garage", f"{cp.get('garage', 0)} spaces"),
+            ("View", VIEW[int(cp.get("viewGrade") or 0)]), ("Sewer", SEWER.get(cp.get("sewer", "sewer"), "")),
+            ("List / original list", f"{usd(cp.get('listPrice'))} / {usd(cp.get('origList'))}"), ("Days on market", cp.get("dom", "")),
+            ("Price per total sf", f"${pr / tot:,.0f}" if tot else "")]
+    y = kv(c, xr, ytop - 44, wr, rows, 7, 13)
+    c.setFillColor(PANEL); c.roundRect(xr, y - 22, wr, 26, 5, stroke=0, fill=1)
+    T(c, xr + 10, y - 13, "Adjusted to your home", "Mont-SemiBold", 7.6, BAND)
+    T(c, xr + wr - 10, y - 13, usd(r.get("adjusted")) + (f"  ·  weight {r['weight'] * 100:.0f}%" if r.get("weight") else "  ·  ceiling check"), "Mont-Bold", 8.4, BAND, "r")
+    if cp.get("sellerNote"):   # seller-facing note only; internal `notes` never print
+        para(c, cp["sellerNote"], x, ytop - h - 8, pw, 7, 9.6, MUTED)
+
+
+def p_comps(c, cma, a, ph, chunk, start):
+    y = header(c, cma, "COMPARABLE DETAIL", 0, 0, big=False)
+    rows = {r["mls"]: r for r in a["rows"]}
+    bh = 172
+    for i, cp in enumerate(chunk):
+        top = y - i * (bh + 46)
+        comp_block(c, cp, rows.get(cp["mls"], {}), ph, M, top, CW, bh, start + i)
+    footer(c, SRC)
+
+
+def p_grid(c, cma, a, chunk, start):
+    y = header(c, cma, "ADJUSTMENT GRID", 0, 0, big=False)
+    y = para(c, "Each column starts from the comparable's price and adds or subtracts what the market pays for each difference. A plus means your home has the advantage.", M, y + 6, CW, 7.4, 10.5, MUTED) - 12
+    s = cma["subject"]; rows = {r["mls"]: r for r in a["rows"]}
+    lw = 128; cw_ = (CW - lw) / 4
+    xs = [M + lw + i * cw_ for i in range(4)]
+    feats = [("Status", lambda p: p.get("status", "subject").title()), ("Price", lambda p: usd(p.get("price") or p.get("listPrice")) if p.get("status") else ""),
+             ("Miles away", lambda p: f"{p.get('distanceMi', 0):.2f}" if p.get("status") else "—"),
+             ("Above-grade sf", lambda p: f"{p.get('gla', 0):,}"), ("Finished basement sf", lambda p: f"{p.get('bsmtFinSf', 0):,}"),
+             ("Bedrooms", lambda p: p.get("beds", "")), ("Bathrooms", lambda p: f"{bath_num(p):g}"), ("Year built", lambda p: p.get("yearBuilt", "")),
+             ("Lot sf", lambda p: f"{p.get('lotSf', 0):,}"), ("Garage spaces", lambda p: p.get("garage", 0)), ("View", lambda p: VIEW[int(p.get("viewGrade") or 0)].split(" /")[0]),
+             ("Sewer", lambda p: {"sewer": "Sewer", "septic": "Septic", "septic-alt": "Septic (alt.)"}.get(p.get("sewer", "sewer"), "")), ("Condition", lambda p: f"C{p.get('condition', '')}")]
+    cols = [dict(s, status=None, address="Your home")] + chunk
+    # header row
+    for j, p in enumerate(cols):
+        x = M + lw + (j - 1) * cw_ if j else M
+        if j == 0:
+            T(c, M, y, "", "Mont-Bold", 7)
+        else:
+            c.setFillColor(BAND); c.roundRect(x + 3, y - 22, cw_ - 6, 26, 4, stroke=0, fill=1)
+            T(c, x + cw_ / 2, y - 8, f"{start + j - 1}. {p['address'][:24]}", "Mont-SemiBold", 6.6, white, "c")
+            T(c, x + cw_ / 2, y - 17, p["status"].title(), "Mont-Regular", 6, BANDTXT, "c")
+    T(c, M + lw - 6, y - 12, "YOUR HOME", "Mont-Bold", 6.2, BAND, "r")
+    y -= 36
+    for lab, f in feats:
+        T(c, M, y, lab, "Mont-Regular", 6.8, MUTED)
+        T(c, M + lw - 6, y, str(f(s)) if lab not in ("Status", "Price", "Miles away") else "", "Mont-SemiBold", 6.6, INK, "r")
+        for j, p in enumerate(chunk):
+            T(c, xs[j] + cw_ - 8, y, str(f(p)), "Mont-Regular", 6.6, INK, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.3); c.line(M, y - 4, M + CW, y - 4); y -= 12.5
+    y -= 8
+    y = section(c, M, y, CW, "Adjustments")
+    keys = []
+    for p in chunk:
+        for l in rows.get(p["mls"], {}).get("lines", []):
+            lab = l["label"].split(" (")[0]
+            if lab not in keys: keys.append(lab)
+    for lab in keys:
+        T(c, M, y, lab, "Mont-Regular", 6.8, MUTED)
+        for j, p in enumerate(chunk):
+            amt = sum(l["amt"] for l in rows.get(p["mls"], {}).get("lines", []) if l["label"].split(" (")[0] == lab)
+            if amt: T(c, xs[j] + cw_ - 8, y, ("+" if amt > 0 else "–") + f"${abs(amt):,.0f}", "Mont-SemiBold", 6.8, GREEN if amt > 0 else RED, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.3); c.line(M, y - 4, M + CW, y - 4); y -= 12.5
+    for lab, k in (("Net adjustment", "net"), ("Gross adjustment", "gross")):
+        T(c, M, y, lab, "Mont-SemiBold", 6.8, INK)
+        for j, p in enumerate(chunk):
+            r = rows.get(p["mls"], {}); pct = r.get("netPct" if k == "net" else "grossPct", 0)
+            T(c, xs[j] + cw_ - 8, y, f"{usd(r.get(k))} ({pct}%)", "Mont-SemiBold", 6.6, INK, "r")
+        y -= 13
+    c.setFillColor(PANEL); c.roundRect(M, y - 24, CW, 26, 5, stroke=0, fill=1)
+    T(c, M + 10, y - 14, "ADJUSTED PRICE", "Mont-Bold", 7.2, BAND)
+    for j, p in enumerate(chunk):
+        T(c, xs[j] + cw_ - 8, y - 14, usd(rows.get(p["mls"], {}).get("adjusted")), "Mont-Bold", 9, BAND, "r")
+    footer(c, SRC + " Active listings start from list price times the area's sale-to-list ratio.")
+
+
+def p_map(c, cma, a, ph):
+    y = header(c, cma, "LOCATION OF THE COMPARABLES", 0, 0, big=False)
+    mp = os.path.join(ph, "map.jpg")
+    comps = [cp for cp in cma["comps"] if cp.get("include", True)]
+    if os.path.exists(mp):
+        img = ImageReader(mp); iw, ih = img.getSize(); w = CW; h = w * ih / iw
+        c.drawImage(img, M, y - h, w, h); sc = w / iw
+        pins = cma.get("mapPins", {})
+        def pin(key, label, colr):
+            if key not in pins: return
+            px, py = pins[key]; X = M + px * sc; Y = y - py * sc + 10 * sc
+            c.setFillColor(colr); c.setStrokeColor(white); c.setLineWidth(1.4); c.circle(X, Y, 9, stroke=1, fill=1)
+            T(c, X, Y - 3.2, label, "Mont-Bold", 7.6, white, "c")
+        for i, cp in enumerate(comps, 1):
+            pin(cp["mls"], str(i), ACC if cp["status"] == "sold" else TAUPE if cp["status"] == "active" else SAGE)
+        pin("subject", "S", INK)   # subject: olive charcoal so it reads apart from teal sold pins
+        y -= h + 14
+        T(c, M, y, "Map data © Google", "Mont-Regular", 5.6, MUTED)
+        y -= 16
+    # legend
+    for i, (lab, colr) in enumerate((("Your home", INK), ("Sold", ACC), ("Pending", SAGE), ("Active", TAUPE))):
+        x = M + i * 95; c.setFillColor(colr); c.circle(x + 5, y + 2.5, 5, stroke=0, fill=1); T(c, x + 14, y, lab, "Mont-Regular", 7.4, INK)
+    y -= 20
+    for i, cp in enumerate(comps, 1):
+        T(c, M, y, f"{i}.", "Mont-Bold", 7.4, ACC)
+        T(c, M + 16, y, cp["address"], "Mont-Medium", 7.4, INK)
+        T(c, M + 250, y, cp["status"].title(), "Mont-Regular", 7.2, MUTED)
+        T(c, M + CW, y, f"{cp.get('distanceMi', 0):.1f} miles from your home", "Mont-Regular", 7.2, MUTED, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(M, y - 5, M + CW, y - 5); y -= 15
+    footer(c, SRC)
+
+
+def bars(c, x, ytop, w, h, items, fmt, title, colors_=(ACC, SAGE), legend=None):
+    T(c, x, ytop, title.upper(), "Belleza", 8.4, BAND, cs=1.3)
+    top = ytop - 16; base = top - h
+    vmax = max(max(v for v in it[1] if v) for it in items) * 1.08
+    n = len(items); gw = w / n; nb = len(items[0][1]); bw = min(16, (gw - 14) / nb)
+    for k in range(5):
+        v = vmax * k / 4; yy = base + h * k / 4
+        c.setStrokeColor(LINE); c.setLineWidth(0.3); c.line(x + 30, yy, x + w, yy); T(c, x + 26, yy - 2, fmt(v), "Mont-Regular", 5.4, MUTED, "r")
+    for i, (lab, vals) in enumerate(items):
+        gx = x + 30 + i * (w - 30) / n + 4
+        for j, v in enumerate(vals):
+            if not v: continue
+            bh = h * v / vmax; c.setFillColor(colors_[j % len(colors_)]); c.rect(gx + j * (bw + 2), base, bw, bh, stroke=0, fill=1)
+        T(c, gx + nb * (bw + 2) / 2, base - 9, lab, "Mont-Regular", 5.6, MUTED, "c")
+    if legend:
+        lx = x + w
+        for j, lg in reversed(list(enumerate(legend))):
+            tw = R.pdfmetrics.stringWidth(lg, "Mont-Regular", 6.4)
+            lx -= tw + 22; c.setFillColor(colors_[j]); c.rect(lx, ytop - 1, 8, 6, stroke=0, fill=1); T(c, lx + 11, ytop, lg, "Mont-Regular", 6.4, INK)
+    return base - 20
+
+
+def p_charts(c, cma, a, ph):
+    y = header(c, cma, "MARKET CHARTS", 0, 0, big=False)
+    comps = [cp for cp in cma["comps"] if cp.get("include", True)]
+    lab = lambda cp: cp["address"].split(" ")[0] + " " + cp["address"].split(" ")[-2][:7]
+    items = [(lab(cp), [cp.get("listPrice") or 0, cp.get("price") or 0]) for cp in comps]
+    y = bars(c, M, y, CW, 150, items, kk, "List price vs. sold price", (SAGE, ACC), ["List price", "Sold price"])
+    y -= 10
+    items = [(lab(cp), [cp.get("dom") or 0]) for cp in comps]
+    y = bars(c, M, y, CW, 110, items, lambda v: f"{v:.0f}", "Days on market", (ACC,))
+    y -= 10
+    items = [(lab(cp), [(cp.get("price") or cp.get("listPrice")) / ((cp.get("gla") or 0) + (cp.get("bsmtFinSf") or 0))]) for cp in comps]
+    y = bars(c, M, y, CW, 110, items, lambda v: f"${v:.0f}", "Price per total finished square foot", (BAND,))
+    para(c, "Active listings show their asking price; their days on market are still counting. Long market times on the actives "
+         "mean buyers have passed on them at their current prices.", M, y + 6, CW, 7.2, 10.2, MUTED)
+    footer(c, SRC)
+
+
+def p_pricing_rec(c, cma, a, ph):
+    y = header(c, cma, "PRICING RECOMMENDATIONS", 0, 0, big=False)
+    rows = [r for r in a["rows"]]
+    adj = [r["adjusted"] for r in rows]; raw = [r["basis"] for r in rows]
+    y = section(c, M, y, CW, "What the comparables say")
+    for i, h in enumerate(["", "LOW", "MEDIAN", "AVERAGE", "HIGH", "COUNT"]):
+        T(c, M + 150 + (i - 1) * 75 if i else M, y, h, "Mont-Bold", 6.4, BAND, "r" if i else "l")
+    y -= 15
+    for lab, v in (("Comparable prices", raw), ("Adjusted to your home", adj)):
+        T(c, M, y, lab, "Mont-Regular", 7.6, MUTED)
+        for i, x in enumerate((min(v), st.median(v), sum(v) / len(v), max(v))): T(c, M + 150 + i * 75, y, usd(x), "Mont-SemiBold", 7.6, INK, "r")
+        T(c, M + 150 + 4 * 75, y, str(len(v)), "Mont-SemiBold", 7.6, INK, "r")
+        c.setStrokeColor(LINE); c.line(M, y - 5, M + CW, y - 5); y -= 17
+    y -= 10
+    y = section(c, M, y, CW, "Our opinion of value")
+    c.setFillColor(PANEL); c.roundRect(M, y - 70, CW, 76, 7, stroke=0, fill=1)
+    T(c, M + 16, y - 18, "Value range", "Mont-Regular", 8, MUTED); T(c, M + 16, y - 44, f"{usd(a['low'])} – {usd(a['high'])}", "Head", 28, BAND)
+    T(c, M + CW - 16, y - 18, "Most likely sale price", "Mont-Regular", 8, MUTED, "r"); T(c, M + CW - 16, y - 44, usd(a["value"]), "Head", 28, BAND, "r")
+    T(c, M + 16, y - 62, "Weighted toward the closest, most recent, least-adjusted sales; actives used only as a ceiling check.", "Mont-Regular", 6.8, MUTED)
+    y -= 92
+    y = section(c, M, y, CW, "Setting the price")
+    for t in ["Buyers search in price bands ($25,000 steps under $1 million). A list price just above a band edge is missed by every buyer searching below it, so we round to the band when it costs little.",
+              f"With {a['pricing']['monthsInventory']} months of inventory this is a {a['pricing']['regime']} market: well-priced homes draw several buyers in the first two weeks.",
+              "Price sets who comes to see the home. The offers set the final number."]:
+        c.setFillColor(ACC); c.circle(M + 3, y - 4, 2.2, stroke=0, fill=1); y = para(c, t, M + 12, y, CW - 12, 8.2, 12) - 8
+    footer(c, SRC)
+
+
+def curve(c, x, y, w, h):
+    """Buyer activity vs. weeks on market (illustrative shape)."""
+    c.setStrokeColor(LINE); c.setLineWidth(0.5); c.line(x, y, x + w, y); c.line(x, y, x, y + h)
+    pts = [(0, 1.0), (1, 0.92), (2, 0.72), (3, 0.5), (4, 0.36), (6, 0.24), (8, 0.18), (10, 0.15), (12, 0.13)]
+    c.setStrokeColor(ACC); c.setLineWidth(2)
+    p = c.beginPath(); p.moveTo(x, y + h * pts[0][1])
+    for wk, v in pts[1:]: p.lineTo(x + w * wk / 12, y + h * v)
+    c.drawPath(p, stroke=1, fill=0)
+    for wk in (0, 2, 4, 8, 12): T(c, x + w * wk / 12, y - 10, f"wk {wk}", "Mont-Regular", 5.8, MUTED, "c")
+    T(c, x - 4, y + h - 2, "most", "Mont-Regular", 5.8, MUTED, "r"); T(c, x - 4, y, "least", "Mont-Regular", 5.8, MUTED, "r")
+    c.setFillColor(SHADE); c.rect(x, y, w * 2 / 12, h, stroke=0, fill=1)
+    c.setStrokeColor(ACC); c.drawPath(p, stroke=1, fill=0)
+    T(c, x + w * 1 / 12, y + h + 6, "First two weeks", "Mont-SemiBold", 6.4, BAND, "c")
+
+
+def p_insights(c, cma, a, ph):
+    y = header(c, cma, "WHY PRICING MATTERS", 0, 0, big=False)
+    y = section(c, M, y, CW, "Buyer activity peaks when a home is new")
+    curve(c, M + 30, y - 130, CW * 0.5, 110)
+    para(c, "Interest is highest in the first days a home is on the market: buyers who have been waiting see it in their alerts, "
+         "agents preview it, and offers come together. After a few weeks the listing becomes old news to the active buyers, and "
+         "showings come mostly from people new to the search. Illustrative shape, not a measured curve.", M + CW * 0.56, y + 2, CW * 0.44, 7.8, 11.5)
+    y -= 158
+    y = section(c, M, y, CW, "What overpricing costs")
+    for t in ["An overpriced home helps sell the better-priced homes around it: buyers compare, and it loses.",
+              "Across the U.S., homes that sold almost immediately went for about 1% under list, while homes that took about two months sold around 5% under (Zillow Research).",
+              "Price cuts usually come in steps, and each week on market tells buyers there's room to negotiate.",
+              "Appraisers rely on the same closed sales in this report. A contract far above them can fall short at appraisal."]:
+        c.setFillColor(ACC); c.circle(M + 3, y - 4, 2.2, stroke=0, fill=1); y = para(c, t, M + 12, y, CW - 12, 8.2, 12) - 7
+    y -= 8
+    y = section(c, M, y, CW, "Getting ready for showings")
+    tips = [("Before photos", "Declutter, deep clean, fix small items and touch up paint. Photos are a buyer's first showing."),
+            ("Every showing", "Lights on, blinds open, comfortable temperature, pets and valuables secured, and the home empty so buyers can talk freely."),
+            ("Outside", "Mowed and edged, entry swept, front door clean, house numbers visible."),
+            ("Feedback", "We collect agent feedback after showings and report it to you with the numbers.")]
+    for h_, t in tips:
+        T(c, M, y - 7, h_, "Mont-SemiBold", 8, INK)
+        y = para(c, t, M + 100, y, CW - 100, 8, 11.5) - 8
+    footer(c, SRC)
+
+
+def p_back(c, cma, a, ph):
+    c.setFillColor(BAND); c.rect(0, 0, PW, PH, stroke=0, fill=1)
+    logo(c, "logo_primary_white", M, PH - 96, h=44)
+    T(c, M, PH * 0.6, "Thank you", "Head", 48, white)
+    para(c, "We'd be glad to walk through this analysis with you, answer questions, and put together a plan for "
+         "bringing your home to market.", M, PH * 0.6 - 22, CW * 0.7, 10, 15, BANDTXT)
+    c.setFillColor(SAGE); c.rect(0, PH * 0.38 + 30, PW, 2.5, stroke=0, fill=1)
+    y = PH * 0.38
+    for ct in cma.get("contacts", [])[:2]:
+        T(c, M, y, ct["name"], "Head", 20, white)
+        yy = y - 18
+        if ct.get("title"): T(c, M, yy, ct["title"].upper(), "Belleza", 8, BANDTXT, cs=1.2); yy -= 15
+        for v in (ct.get("phone"), ct.get("email"), ct.get("web")):
+            if v: T(c, M, yy, v, "Mont-Regular", 9.5, BANDTXT); yy -= 15
+        y = yy - 16
+    logo(c, "logo_cobrand_white", PW - M, PH * 0.38 - 26, h=38, anchor="r")
+    for j, line in enumerate(OFFICE[1:]):
+        T(c, PW - M, PH * 0.38 - 46 - 15 * j, line, "Mont-Regular", 9.5, BANDTXT, "r")
+    logo(c, "logo_badge_white", PW / 2, 120, h=70, anchor="c")
+    para(c, SRC, M, 56, CW, 6.2, 8.4, BANDTXT)
+
+
+def plan(cma, a):
+    comps = [cp for cp in cma["comps"] if cp.get("include", True)]
+    pages = [("cover", p_cover, ()), ("value", page1, ()), ("about", p_about, ()), ("subject", p_subject, ()), ("summary", p_summary, ())]
+    for i in range(0, len(comps), 3): pages.append(("comps", p_comps, (comps[i:i + 3], i + 1)))
+    for i in range(0, len(comps), 3): pages.append(("grid", p_grid, (comps[i:i + 3], i + 1)))
+    pages += [("map", p_map, ()), ("charts", p_charts, ()), ("evidence", page2, ()), ("pricingrec", p_pricing_rec, ()),
+              ("strategy", page3, ()), ("insights", p_insights, ()), ("back", p_back, ())]
+    return pages
+
+
+def build(cma, a, ph, out):
+    cma["_prepared"] = datetime.date.fromisoformat(a["effectiveDate"]).strftime("%b %-d, %Y")
+    cma["_facts"] = facts_line(cma["subject"], cma)
+    pages = plan(cma, a)
+    cma["_strategyRef"] = "Page %d" % (1 + [k for k, _, _ in pages].index("strategy"))
+    c = canvas.Canvas(out, pagesize=letter, pageCompression=1)
+    c.setTitle(f"Comparative Market Analysis – {cma['address']}"); c.setAuthor("Fetterplace & Co. Real Estate"); c.setCreator("Fetterplace & Co.")
+    for n, (key, fn, args) in enumerate(pages, 1):
+        cma["_pgnum"], cma["_pgtotal"] = n, len(pages)
+        if fn in (page1, page2, page3): fn(c, cma, a)
+        elif key in ("comps",): fn(c, cma, a, ph, *args)
+        elif key == "grid": fn(c, cma, a, *args)
+        else: fn(c, cma, a, ph)
+        c.showPage()
+    c.save()
+    size = os.path.getsize(out)
+    return len(pages), size
+
+
+def shrink_photos(ph, quality, maxw):
+    from PIL import Image
+    for f in os.listdir(ph):
+        if f.endswith(".jpg"):
+            p = os.path.join(ph, f); im = Image.open(p).convert("RGB")
+            if im.width > maxw: im = im.resize((maxw, int(im.height * maxw / im.width)))
+            im.save(p, quality=quality, optimize=True, progressive=True)
+
+
+if __name__ == "__main__":
+    cma = json.load(open(sys.argv[1])); a = json.load(open(sys.argv[2])); ph = sys.argv[3]; out = sys.argv[4]
+    n, size = build(cma, a, ph, out)
+    q, w = 75, 900
+    while size > MAX_BYTES and q > 35:   # never drop pages: recompress photos until it fits
+        q -= 10; w = int(w * 0.85); shrink_photos(ph, q, w); n, size = build(cma, a, ph, out)
+    print(f"wrote {out}: {n} pages, {size / 1048576:.2f} MB")

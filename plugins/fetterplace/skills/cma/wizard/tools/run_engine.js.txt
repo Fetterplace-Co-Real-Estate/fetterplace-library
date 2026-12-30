@@ -1,0 +1,16 @@
+// Usage: node run_engine.js cma.json [analysis.json]
+// cma.json is a `cmas` document from the CMA Wizard (subject, comps, market, marketSet, answers, rateOverrides).
+const fs = require("fs"), path = require("path");
+const E = require(path.join(__dirname, "engine.js"));
+const Q = require(path.join(__dirname, "questions.js"));
+const cma = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const type = cma.propType || cma.subject?.propType || "sfr";
+const open = Q.forType(type).filter(q => q.critical && (cma.answers?.[q.id] == null || cma.answers[q.id] === "")).map(q => q.id);
+const out = E.analyze(Object.assign({}, cma, { subject: Object.assign({ propType: type }, cma.subject), openCritical: open }));
+out.openCritical = open;
+// Agent/Claude list-price choice (e.g. just under a search break): listOverride {key, price, why} replaces that option's suggestedList.
+if (cma.listOverride && cma.listOverride.price) { const o = out.pricing.options.find(x => x.key === (cma.listOverride.key || out.pricing.recommended)); if (o) { o.suggestedList = cma.listOverride.price; if (cma.listOverride.why) o.why = cma.listOverride.why; } }
+fs.writeFileSync(process.argv[3] || "analysis.json", JSON.stringify(out, null, 2));
+console.log(`value ${out.value} range ${out.low}-${out.high} conf ${out.confidence.grade}/${out.confidence.score} rec ${out.pricing.recommended}`);
+out.rows.forEach(r => console.log(`${r.status.padEnd(7)} ${String(r.address).slice(0, 28).padEnd(28)} basis ${r.basis} adj ${r.adjusted} gross ${r.grossPct}% net ${r.netPct}% w ${r.weight} ${r.flags.join("; ")}`));
+if (open.length) console.log("open critical:", open.join(", "));

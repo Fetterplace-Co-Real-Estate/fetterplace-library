@@ -1,0 +1,14 @@
+{
+  "name": "fetterplace-library",
+  "description": "Shared Claude skills for Fetterplace & Co. agents",
+  "owner": {
+    "name": "Fetterplace & Co. Real Estate"
+  },
+  "plugins": [
+    {
+      "name": "fetterplace",
+      "source": "./plugins/fetterplace",
+      "description": "Fetterplace & Co. in your Claude: on-brand flyers, reports and pages, and full branded CMAs from NWMLS Matrix with /cma."
+    }
+  ]
+}

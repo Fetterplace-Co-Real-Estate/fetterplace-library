@@ -1,0 +1,354 @@
+"""Fetterplace & Co. seller CMA report (3 pages, letter).
+Usage: python3 make_cma_report.py cma.json analysis.json out.pdf
+cma.json      the `cmas` doc from the CMA Wizard (address, subject, comps, market, sellerSummary, preparedFor, contacts)
+analysis.json output of `node run_engine.js cma.json analysis.json`
+Brand (Fetterplace & Co. Branding Guidelines): headings Freight Big Light (stand-in Cormorant Garamond Light
+unless $CMA_HEAD_FONT points at a licensed Freight Big .ttf/.otf-converted .ttf), subheadings Belleza, body Mont
+(stand-in Montserrat unless $CMA_BODY_DIR holds Mont-Regular/Medium/SemiBold/Bold.ttf). Colors from the guide.
+Logos (PNG, transparent) in $CMA_BRAND (default /home/claude/brand/assets)."""
+import json, os, sys, datetime
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+from reportlab.lib.colors import HexColor, white
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import ParagraphStyle
+
+FD = os.environ.get("CMA_FONTS", "/home/claude/fonts")
+BRAND = os.environ.get("CMA_BRAND", "/home/claude/brand/assets")
+pdfmetrics.registerFont(TTFont("Belleza", f"{FD}/Belleza-Regular.ttf"))
+_bd = os.environ.get("CMA_BODY_DIR")
+for w in ["Regular", "Medium", "SemiBold", "Bold"]:
+    pdfmetrics.registerFont(TTFont(f"Mont-{w}", f"{_bd}/Mont-{w}.ttf" if _bd else f"{FD}/Montserrat-{w}.ttf"))
+pdfmetrics.registerFont(TTFont("Head", os.environ.get("CMA_HEAD_FONT", f"{FD}/CormorantGaramond-Light.ttf")))
+
+# Brand palette (guide): #094856 teal, #99ABAE slate, #3A4334 olive charcoal, #9D9C80 sage,
+# #B29C89 taupe, #D4CAC0 stone, #FDFBF8 paper
+TEAL = HexColor("#094856"); SLATE = HexColor("#99ABAE"); OLIVE = HexColor("#3A4334"); SAGE = HexColor("#9D9C80")
+TAUPE = HexColor("#B29C89"); STONE = HexColor("#D4CAC0"); PAPER = HexColor("#FDFBF8")
+BAND = TEAL; INK = OLIVE; ACC = TEAL
+MUTED = HexColor("#6E7468"); BANDTXT = STONE; SHADE = HexColor("#E7ECEC")
+LINE = HexColor("#E4DDD5"); GREEN = HexColor("#4E6A3B")
+RED = HexColor("#9B5B45"); PANEL = HexColor("#F2EDE7"); GRAY = SLATE
+PW, PH = letter; M = 42; CW = PW - 2 * M
+
+OFFICE = ("Fetterplace & Co. Real Estate", "1200 Bethel Ave", "Port Orchard, WA 98366", "Office (360) 535-7763  ·  fetterplaceco.com")
+EVIDENCE = {"A": ("Strong", "Several close, recent sales needed only small adjustments and agree closely."),
+            "B": ("Good", "Solid recent sales support the value; a few needed moderate adjustments."),
+            "C": ("Fair", "Fewer close matches; the range is wider and pricing should be watched in the first two weeks."),
+            "D": ("Limited", "Few truly similar sales; treat the range as a guide and expect the market to refine it.")}
+
+
+def usd(v): return "—" if v is None else f"${round(v):,}"
+def kk(v): return f"${round(v / 1000):,}k"
+
+
+def T(c, x, y, s, font="Mont-Regular", size=7.8, color=INK, anchor="l", cs=0):
+    c.setFont(font, size); c.setFillColor(color)
+    if cs:
+        w = pdfmetrics.stringWidth(s, font, size) + cs * max(0, len(s) - 1)
+        x = x - w if anchor == "r" else x - w / 2 if anchor == "c" else x
+        c.drawString(x, y, s, charSpace=cs); return
+    {"r": c.drawRightString, "c": c.drawCentredString}.get(anchor, c.drawString)(x, y, s)
+
+
+def logo(c, name, x, y, h=None, w=None, anchor="l"):
+    """Draw a brand logo PNG (transparent). y = bottom. Give h or w."""
+    from reportlab.lib.utils import ImageReader
+    p = os.path.join(BRAND, name + ".png")
+    if not os.path.exists(p): return 0
+    img = ImageReader(p); iw, ih = img.getSize()
+    if h: w = h * iw / ih
+    else: h = w * ih / iw
+    if anchor == "r": x -= w
+    elif anchor == "c": x -= w / 2
+    c.drawImage(img, x, y, w, h, mask="auto"); return w
+
+
+def paper(c):
+    c.setFillColor(PAPER); c.rect(0, 0, PW, PH, stroke=0, fill=1)
+
+
+def para(c, text, x, ytop, w, size=7.8, lead=11, color=INK, font="Mont-Regular"):
+    p = Paragraph(text, ParagraphStyle("p", fontName=font, fontSize=size, leading=lead, textColor=color))
+    _, h = p.wrap(w, 2000); p.drawOn(c, x, ytop - h); return ytop - h
+
+
+def section(c, x, y, w, title):
+    T(c, x, y, title.upper(), "Belleza", 9.2, BAND, cs=1.4)
+    c.setStrokeColor(SAGE); c.setLineWidth(0.7); c.line(x, y - 6, x + w, y - 6)
+    return y - 20
+
+
+def header(c, cma, kicker, page, pages, big=True):
+    if "_pgnum" in cma: page, pages = cma["_pgnum"], cma["_pgtotal"]
+    paper(c)
+    bh = 112 if big else 66
+    c.setFillColor(BAND); c.rect(0, PH - bh, PW, bh, stroke=0, fill=1)
+    c.setFillColor(SAGE); c.rect(0, PH - bh - 2.5, PW, 2.5, stroke=0, fill=1)
+    logo(c, "logo_primary_white", M, PH - 44, h=24)
+    T(c, PW - M, PH - 29, kicker, "Belleza", 9, white, "r", cs=1.6)
+    if big:
+        T(c, PW - M, PH - 42, f"Prepared {cma['_prepared']}  ·  Page {page} of {pages}", "Mont-Regular", 6.8, BANDTXT, "r")
+        a = cma["address"]; sz = 32 if pdfmetrics.stringWidth(a, "Head", 32) < 380 else 24
+        T(c, M, PH - 82, a, "Head", sz, white)
+        T(c, M, PH - 99, cma.get("_facts", ""), "Mont-Regular", 7.4, BANDTXT)
+        if cma.get("preparedFor"):
+            T(c, PW - M, PH - 82, f"Prepared for {cma['preparedFor']}", "Mont-Medium", 9, white, "r")
+    else:
+        T(c, PW - M, PH - 43, f"{cma['address']}  ·  Page {page} of {pages}", "Mont-Regular", 6.8, BANDTXT, "r")
+    return PH - bh - 24
+
+
+def footer(c, text):
+    para(c, text, M, 46, CW - 40, 5.6, 7.4, MUTED)
+    logo(c, "logo_circle", PW - M, 22, h=24, anchor="r")
+
+
+def team(c, cma, y):
+    ph = 70
+    c.setFillColor(PANEL); c.roundRect(M, y - ph, CW, ph, 7, stroke=0, fill=1)
+    T(c, M + 14, y - 17, "YOUR FETTERPLACE TEAM", "Belleza", 8.6, BAND, cs=1.4)
+    for i, ct in enumerate(cma.get("contacts", [])[:2]):
+        x = M + 14 + i * 210
+        T(c, x, y - 31, ct["name"] + (f"  ·  {ct['title']}" if ct.get("title") else ""), "Mont-SemiBold", 8.2, INK)
+        T(c, x, y - 42, ct.get("phone", ""), "Mont-Regular", 7.2, INK)
+        T(c, x, y - 52, ct.get("email", ""), "Mont-Regular", 7.2, ACC)
+        if ct.get("web"): T(c, x, y - 61, ct["web"], "Mont-Regular", 6.4, MUTED)
+    logo(c, "logo_cobrand", PW - M - 14, y - 38, h=26, anchor="r")
+    for j, line in enumerate(OFFICE[1:]):
+        T(c, PW - M - 14, y - 49 - 9 * j, line, "Mont-Regular", 6.4, MUTED, "r")
+
+
+def facts_line(s, cma):
+    bt = (s.get("bathsFull") or 0) + (s.get("baths34") or 0) + 0.5 * (s.get("bathsHalf") or 0)
+    parts = [cma.get("city", "")]
+    if s.get("beds") is not None: parts.append(f"{s['beds']} bd  ·  {bt:g} ba")
+    if s.get("gla"): parts.append(f"{s['gla']:,} sf")
+    if s.get("lotSf"): parts.append(f"{s['lotSf'] / 43560:.2f} ac lot" if s["lotSf"] >= 21780 else f"{s['lotSf']:,} sf lot")
+    if s.get("yearBuilt"): parts.append(f"Built {s['yearBuilt']}")
+    return "   ·   ".join(p for p in parts if p)
+
+
+def key_diffs(row, n=2):
+    lines = sorted(row["lines"], key=lambda l: -abs(l["amt"]))
+    short = {"bsmtF": "basement", "bsmtU": "basement", "c": "condition", "q": "quality", "gla": "size", "lot": "lot", "view": "view", "gar": "garage", "bath": "baths", "half": "half baths", "sew": "septic", "well": "well", "age": "age", "time": "timing", "conc": "concessions", "other": "flooring", "adu": "ADU", "shop": "shop", "road": "traffic", "loc": "location", "wf": "frontage", "bank": "bank", "hoa": "HOA", "pool": "pool", "bed": "bedrooms"}
+    lines = [l for l in lines if l["key"] != "other"][:n]
+    return "; ".join(f"{short.get(l['key'], l['label'].split(' (')[0].lower())} {'+' if l['amt'] > 0 else '–'}{kk(abs(l['amt']))}" for l in lines) or "very similar"
+
+
+def page1(c, cma, a):
+    y = header(c, cma, "COMPARATIVE MARKET ANALYSIS", 1, 3)
+    rec = next(o for o in a["pricing"]["options"] if o["key"] == a["pricing"]["recommended"])
+    # value panel
+    ph = 120
+    c.setFillColor(white); c.setStrokeColor(LINE); c.roundRect(M, y - ph, CW, ph, 8, stroke=1, fill=1)
+    c.setFillColor(SHADE); c.roundRect(M + CW * 0.56, y - ph + 1, CW * 0.44 - 1, ph - 2, 8, stroke=0, fill=1)
+    T(c, M + 16, y - 20, "OUR OPINION OF MARKET VALUE", "Belleza", 8.4, BAND, cs=1.3)
+    T(c, M + 16, y - 52, f"{usd(a['low'])} – {usd(a['high'])}", "Head", 30, INK)
+    T(c, M + 16, y - 70, f"Most likely sale price about {usd(a['value'])}, as of {cma['_prepared']}", "Mont-Regular", 7.8, MUTED)
+    ev = EVIDENCE[a["confidence"]["grade"]]
+    T(c, M + 16, y - 90, f"Strength of evidence: {ev[0]}", "Mont-SemiBold", 7.8, ACC)
+    para(c, ev[1], M + 16, y - 95, CW * 0.52, 6.8, 9, MUTED)
+    xr = M + CW * 0.56 + 16
+    T(c, xr, y - 20, "SUGGESTED LIST PRICE", "Belleza", 8.4, BAND, cs=1.3)
+    T(c, xr, y - 52, usd(rec["suggestedList"]), "Head", 30, BAND)
+    T(c, xr, y - 70, rec["label"], "Mont-SemiBold", 7.8, INK)
+    para(c, f"Based on {a['pricing']['monthsInventory']} months of inventory, a {a['pricing']['regime']} market. {cma.get("_strategyRef", "Page 3")} compares three pricing options.", xr, y - 78, CW * 0.44 - 32, 6.8, 9, MUTED)
+    y -= ph + 24
+
+    gw = 24; cw = (CW - gw) / 2; xl = M; xr = M + cw + gw
+    s = cma["subject"]
+    yl = section(c, xl, y, cw, "Your home")
+    rows = []
+    bt = (s.get("bathsFull") or 0) + (s.get("baths34") or 0) + 0.5 * (s.get("bathsHalf") or 0)
+    if s.get("gla"): rows.append(("Living area (above grade)", f"{s['gla']:,} sf"))
+    if s.get("bsmtFinSf"): rows.append(("Finished basement", f"{s['bsmtFinSf']:,} sf"))
+    if s.get("beds") is not None: rows.append(("Bedrooms / baths", f"{s['beds']} / {bt:g}"))
+    if s.get("yearBuilt"): rows.append(("Year built", str(s["yearBuilt"])))
+    if s.get("lotSf"): rows.append(("Lot", f"{s['lotSf']:,} sf ({s['lotSf'] / 43560:.2f} ac)"))
+    if s.get("garage"): rows.append(("Garage", f"{s['garage']} spaces"))
+    cond = {1: "New", 2: "Like new / renovated", 3: "Well maintained, updated", 4: "Maintained, some dated finishes", 5: "Needs repairs", 6: "Major repairs"}
+    if s.get("condition"): rows.append(("Condition", cond.get(int(s["condition"]), "")))
+    vl = ["None", "Territorial", "Partial water / mountain", "Water / Olympics", "Panoramic water"]
+    if s.get("viewGrade"): rows.append(("View", vl[int(s["viewGrade"])]))
+    if s.get("waterfront"): rows.append(("Waterfront", f"{s.get('frontFt', '?')} ft, {s.get('bank', '')} bank"))
+    if s.get("sewer") and s["sewer"] != "sewer": rows.append(("Sewer", "Septic"))
+    if s.get("adu") in ("attached", "detached"): rows.append(("ADU", s["adu"].title()))
+    if s.get("shopSf"): rows.append(("Shop / outbuilding", f"{s['shopSf']:,} sf"))
+    for lab, val in rows:
+        T(c, xl, yl, lab, "Mont-Regular", 7.4, MUTED); T(c, xl + cw, yl, val, "Mont-SemiBold", 7.4, INK, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(xl, yl - 5, xl + cw, yl - 5); yl -= 16
+
+    yr = section(c, xr, y, cw, "The market right now")
+    m = a["market"]; mk = cma.get("market", {})
+    stats = [("Months of inventory", f"{m['monthsInventory']}"), ("Median days on market", f"{m['medianDom']}"),
+             ("Sale price vs. list price", f"{m['saleToList'] * 100:.1f}%"),
+             ("Price trend", f"{m['monthlyTrendPct']:+.1f}% per month")]
+    if mk.get("areaLabel"): stats.insert(0, ("Area", mk["areaLabel"]))
+    for lab, val in stats:
+        T(c, xr, yr, lab, "Mont-Regular", 7.4, MUTED); T(c, xr + cw, yr, val, "Mont-SemiBold", 7.4, INK, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(xr, yr - 5, xr + cw, yr - 5); yr -= 16
+    if mk.get("sellerNote"): yr = para(c, mk["sellerNote"], xr, yr + 4, cw, 7.4, 10.5, INK) - 8
+
+    y = min(yl, yr) - 16
+    y = section(c, M, y, CW, "How we arrived at this value")
+    pts = cma.get("sellerSummary") or [
+        f"We compared your home with {sum(1 for r in a['rows'] if r['status'] == 'sold')} recent nearby sales and adjusted each for differences in size, condition, lot, features and market timing.",
+        "Sales that needed the fewest adjustments and sold most recently count the most.",
+        "Homes listed for sale now show what buyers will compare yours against."]
+    for i, b in enumerate(pts[:4], 1):
+        T(c, M, y - 7.5, str(i), "Mont-Bold", 9, ACC)
+        y = para(c, b, M + 14, y, CW - 14, 8, 11.5) - 8
+    footer(c, "This comparative market analysis is a broker's opinion of price based on NWMLS data and is not an appraisal. Values reflect the market as of the date shown and the property information available to us.")
+
+
+def page2(c, cma, a):
+    y = header(c, cma, "THE COMPARABLE SALES", 2, 3, big=False)
+    y = section(c, M, y, CW, "Recent sales we compared")
+    y = para(c, "Each sale is adjusted to your home: when a comparable has something yours doesn't, its price comes down; when yours has the advantage, it goes up. The adjusted price shows what that home suggests yours is worth.", M, y + 6, CW, 7.2, 10, MUTED) - 10
+    cols = [("Address", M, "l"), ("Miles", M + 168, "r"), ("Sold", M + 214, "r"), ("Price", M + 268, "r"), ("Sf", M + 304, "r"), ("Bd/Ba", M + 336, "r"), ("Main differences", M + 346, "l"), ("Adjusted", M + CW, "r")]
+    for lab, x, an in cols: T(c, x, y, lab.upper(), "Mont-Bold", 6.2, BAND, an)
+    y -= 6; c.setStrokeColor(SAGE); c.line(M, y, M + CW, y); y -= 12
+    sold = [r for r in a["rows"] if r["status"] in ("sold", "pending")]
+    sold.sort(key=lambda r: -r.get("weight", 0))
+    comp_by = {(cp.get("mls"), cp.get("address")): cp for cp in cma["comps"]}
+    for r in sold[:9]:
+        cp = comp_by.get((r["mls"], r["address"]), {})
+        bt = (cp.get("bathsFull") or 0) + (cp.get("baths34") or 0) + 0.5 * (cp.get("bathsHalf") or 0)
+        addr = r["address"] if pdfmetrics.stringWidth(r["address"], "Mont-Medium", 7) < 150 else r["address"][:27] + "…"
+        T(c, M, y, addr, "Mont-Medium", 7)
+        T(c, M + 168, y, f"{r['distanceMi']:.2f}", "Mont-Regular", 7, MUTED, "r")
+        T(c, M + 214, y, "Pending" if r["status"] == "pending" else (cp.get("closeDate", "")[5:7] + "/" + cp.get("closeDate", "")[2:4] if cp.get("closeDate") else ""), "Mont-Regular", 7, MUTED, "r")
+        T(c, M + 268, y, kk(cp.get("price") or cp.get("listPrice") or 0), "Mont-Regular", 7, INK, "r")
+        T(c, M + 304, y, f"{cp.get('gla', 0):,}", "Mont-Regular", 7, MUTED, "r")
+        T(c, M + 336, y, f"{cp.get('beds', '')}/{bt:g}", "Mont-Regular", 7, MUTED, "r")
+        kd = key_diffs(r)
+        T(c, M + 346, y, kd if pdfmetrics.stringWidth(kd, "Mont-Regular", 6.4) < 130 else kd[:34] + "…", "Mont-Regular", 6.4, MUTED)
+        T(c, M + CW, y, usd(r["adjusted"]), "Mont-Bold", 7.4, BAND, "r")
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(M, y - 5, M + CW, y - 5); y -= 17
+    y -= 12
+
+    # range chart drawn to scale
+    y = section(c, M, y, CW, "Where the evidence points")
+    vals = [r["adjusted"] for r in sold] + [a["low"], a["high"]]
+    lo, hi = min(vals) * 0.985, max(vals) * 1.015
+    x0, x1 = M + 10, M + CW - 10
+    X = lambda v: x0 + (v - lo) / (hi - lo) * (x1 - x0)
+    ch = 70; top = y
+    c.setFillColor(SHADE); c.rect(X(a["low"]), top - ch, X(a["high"]) - X(a["low"]), ch, stroke=0, fill=1)
+    step = 50000 if hi - lo > 300000 else 25000 if hi - lo > 120000 else 10000
+    t = (int(lo) // step + 1) * step
+    while t < hi:
+        c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(X(t), top, X(t), top - ch)
+        T(c, X(t), top - ch - 10, kk(t), "Mont-Regular", 6.2, MUTED, "c"); t += step
+    for i, r in enumerate(sold):
+        yy = top - 12 - (i % 5) * 11
+        rad = 2.5 + 5 * (r.get("weight", 0) ** 0.5)
+        c.setFillColor(ACC); c.circle(X(r["adjusted"]), yy, rad, stroke=0, fill=1)
+    c.setStrokeColor(BAND); c.setLineWidth(1.6); c.line(X(a["value"]), top + 4, X(a["value"]), top - ch)
+    T(c, X(a["value"]), top + 8, f"Most likely {usd(a['value'])}", "Mont-SemiBold", 7, BAND, "c")
+    y = top - ch - 26
+    para(c, "Each dot is one adjusted sale; larger dots count more. The shaded band is the value range.", M, y + 8, CW, 6.6, 9, MUTED)
+    y -= 18
+
+    act = [r for r in a["rows"] if r["status"] == "active"]
+    if act:
+        y = section(c, M, y, CW, "Your competition today")
+        for r in act[:6]:
+            cp = comp_by.get((r["mls"], r["address"]), {})
+            T(c, M, y, r["address"][:40], "Mont-Medium", 7)
+            T(c, M + 250, y, f"List {usd(cp.get('listPrice'))}", "Mont-Regular", 7, MUTED)
+            T(c, M + 360, y, f"{cp.get('gla', 0):,} sf  ·  {cp.get('dom', '?')} days", "Mont-Regular", 7, MUTED)
+            T(c, M + CW, y, f"Compares at {usd(r['adjusted'])}", "Mont-SemiBold", 7, INK, "r")
+            c.setStrokeColor(LINE); c.setLineWidth(0.4); c.line(M, y - 5, M + CW, y - 5); y -= 16
+    footer(c, f"Sources: NWMLS Matrix sold, pending and active listings; county assessor records via Realist. Adjusted prices use market-derived adjustment rates and are as of {cma['_prepared']}. Pending prices are not final and count for less.")
+
+
+def page3(c, cma, a):
+    y = header(c, cma, "PRICING STRATEGY", 3, 3, big=False)
+    y = section(c, M, y, CW, "Three ways to price")
+    p = a["pricing"]; gw = 12; w = (CW - 2 * gw) / 3; ch = 150
+    for i, o in enumerate(p["options"]):
+        x = M + i * (w + gw); rec = o["key"] == p["recommended"]
+        c.setFillColor(SHADE if rec else white); c.setStrokeColor(ACC if rec else LINE); c.setLineWidth(1.4 if rec else 0.8)
+        c.roundRect(x, y - ch, w, ch, 7, stroke=1, fill=1)
+        if rec: T(c, x + 12, y - 16, "OUR RECOMMENDATION", "Mont-Bold", 6.4, ACC)
+        T(c, x + 12, y - 32, o["label"], "Mont-SemiBold", 8.4, INK)
+        T(c, x + 12, y - 58, usd(o["suggestedList"]), "Head", 24, BAND)
+        para(c, o["why"], x + 12, y - 68, w - 24, 7, 9.8, INK)
+        T(c, x + 12, y - ch + 14, f"Time on market: {o['dom']}", "Mont-Regular", 6.6, MUTED)
+    y -= ch + 26
+    y = section(c, M, y, CW, "Why the first two weeks matter")
+    facts = [
+        "Buyers and their agents see a new listing in its first days. That is when the most motivated buyers act, and when competing offers happen.",
+        "Across the U.S., homes that sold almost immediately went for about 1% under list, while homes that took about two months sold around 5% under (Zillow Research).",
+        "Overpriced listings usually need more than one price cut, and the longer a home sits the larger the final discount tends to be.",
+        f"Sellers gave buyers credits toward closing costs or repairs in roughly half of recent sales nationally (Redfin, 2026). Deciding now what you would offer protects the list price."]
+    for f in facts:
+        c.setFillColor(ACC); c.circle(M + 3, y - 4, 2.2, stroke=0, fill=1)
+        y = para(c, f, M + 12, y, CW - 12, 8, 11.5) - 7
+    if cma.get("nextSteps"):
+        y -= 8; y = section(c, M, y, CW, "Next steps")
+        for i, b in enumerate(cma["nextSteps"][:4], 1):
+            T(c, M, y - 7.5, str(i), "Mont-Bold", 9, ACC); y = para(c, b, M + 14, y, CW - 14, 8, 11.5) - 7
+    team(c, cma, 72 + 70)
+    footer(c, "Comparative market analysis prepared by a licensed Washington real estate broker; it is an opinion of price, not an appraisal. Market data: NWMLS. Research: Zillow Research, The Price of Overpricing; Redfin seller-concession reports, 2026.")
+
+
+def build(cma, a, out):
+    cma["_prepared"] = datetime.date.fromisoformat(a["effectiveDate"]).strftime("%b %-d, %Y")
+    cma["_facts"] = facts_line(cma["subject"], cma)
+    c = canvas.Canvas(out, pagesize=letter)
+    c.setTitle(f"Comparative Market Analysis – {cma['address']}"); c.setAuthor("Fetterplace & Co.")
+    page1(c, cma, a); c.showPage(); page2(c, cma, a); c.showPage(); page3(c, cma, a); c.showPage(); c.save()
+
+
+def cover(c, cma, a):
+    """Full-page Fetterplace cover for the Matrix CMA package."""
+    c.setFillColor(BAND); c.rect(0, 0, PW, PH, stroke=0, fill=1)
+    c.setFillColor(SAGE); c.rect(0, PH * 0.38, PW, 2.5, stroke=0, fill=1)
+    logo(c, "logo_primary_white", M, PH - 96, h=44)
+    T(c, M, PH * 0.62, "COMPARATIVE MARKET ANALYSIS", "Belleza", 11, BANDTXT, cs=2.2)
+    a_ = cma["address"]; sz = 44 if pdfmetrics.stringWidth(a_, "Head", 44) < CW else 34
+    T(c, M, PH * 0.62 - 50, a_, "Head", sz, white)
+    T(c, M, PH * 0.62 - 74, cma.get("_facts", ""), "Mont-Regular", 9, BANDTXT)
+    if cma.get("preparedFor"):
+        T(c, M, PH * 0.62 - 104, f"Prepared for {cma['preparedFor']}", "Mont-Medium", 11, white)
+    T(c, M, PH * 0.62 - 124, f"Prepared {cma['_prepared']}", "Mont-Regular", 9, BANDTXT)
+    y = PH * 0.38 - 40
+    for ct in cma.get("contacts", [])[:2]:
+        T(c, M, y, ct["name"], "Head", 17, white)
+        if ct.get("title"): T(c, M, y - 15, ct["title"].upper(), "Belleza", 7.6, BANDTXT, cs=1.2); y -= 15
+        T(c, M, y - 16, ct.get("phone", ""), "Mont-Regular", 9, BANDTXT)
+        T(c, M, y - 30, ct.get("email", ""), "Mont-Regular", 9, BANDTXT)
+        if ct.get("web"): T(c, M, y - 44, ct["web"], "Mont-Regular", 8, BANDTXT); y -= 14
+        y -= 56
+    logo(c, "logo_cobrand_white", PW - M, PH * 0.38 - 66, h=36, anchor="r")
+    for j, line in enumerate(OFFICE[1:]):
+        T(c, PW - M, PH * 0.38 - 84 - 13 * j, line, "Mont-Regular", 8.2, BANDTXT, "r")
+    T(c, M, 40, "A comparative market analysis is a broker's opinion of price, not an appraisal.", "Mont-Regular", 7, BANDTXT)
+
+def build_matrix_pages(cma, a, outdir):
+    """Single-page PDFs to upload as Matrix CMA custom pages (max 5, 10 MB each)."""
+    cma["_prepared"] = datetime.date.fromisoformat(a["effectiveDate"]).strftime("%b %-d, %Y")
+    cma["_facts"] = facts_line(cma["subject"], cma)
+    os.makedirs(outdir, exist_ok=True)
+    pages = [("1_Fetterplace_Cover", cover), ("2_Fetterplace_Value_Opinion", page1), ("3_Fetterplace_Comparable_Analysis", page2), ("4_Fetterplace_Pricing_Strategy", page3)]
+    out = []
+    for name, fn in pages:
+        p = os.path.join(outdir, name + ".pdf"); c = canvas.Canvas(p, pagesize=letter)
+        c.setTitle(name.replace("_", " ")[2:]); c.setAuthor("Fetterplace & Co.")
+        fn(c, cma, a); c.showPage(); c.save(); out.append(p)
+    return out
+
+
+if __name__ == "__main__":
+    # python3 make_cma_report.py cma.json analysis.json out.pdf            -> 3-page seller summary
+    # python3 make_cma_report.py cma.json analysis.json --matrix outdir    -> 4 single-page Fetterplace custom pages for Matrix
+    cma = json.load(open(sys.argv[1])); a = json.load(open(sys.argv[2]))
+    if sys.argv[3] == "--matrix":
+        print("\n".join(build_matrix_pages(cma, a, sys.argv[4])))
+    else:
+        build(cma, a, sys.argv[3]); print("wrote", sys.argv[3])
