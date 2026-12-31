@@ -215,7 +215,12 @@ def p_grid(c, cma, a, chunk, start):
             T(c, M, y, "", "Mont-Bold", 7)
         else:
             c.setFillColor(BAND); c.roundRect(x + 3, y - 22, cw_ - 6, 26, 4, stroke=0, fill=1)
-            T(c, x + cw_ / 2, y - 8, f"{start + j - 1}. {p['address'][:24]}", "Mont-SemiBold", 6.6, white, "c")
+            lab, fs = f"{start + j - 1}. {p['address']}", 6.6
+            while fs > 5.4 and c.stringWidth(lab, "Mont-SemiBold", fs) > cw_ - 11: fs -= 0.1
+            if c.stringWidth(lab, "Mont-SemiBold", fs) > cw_ - 11:
+                while c.stringWidth(lab + "…", "Mont-SemiBold", fs) > cw_ - 11: lab = lab[:-1].rstrip()
+                lab += "…"
+            T(c, x + cw_ / 2, y - 8, lab, "Mont-SemiBold", fs, white, "c")
             T(c, x + cw_ / 2, y - 17, p["status"].title(), "Mont-Regular", 6, BANDTXT, "c")
     T(c, M + lw - 6, y - 12, "YOUR HOME", "Mont-Bold", 6.2, BAND, "r")
     y -= 36
